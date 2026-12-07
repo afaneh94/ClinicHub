@@ -8,6 +8,8 @@
 
     <!-- Warnings are bugs waiting to happen: fail the build instead of accumulating them. -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Also fail on MSBuild/NuGet warnings, e.g. a transitive package that does not support net9.0. -->
+    <MSBuildTreatWarningsAsErrors>true</MSBuildTreatWarningsAsErrors>
     <AnalysisLevel>latest</AnalysisLevel>
     <AnalysisMode>Recommended</AnalysisMode>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
