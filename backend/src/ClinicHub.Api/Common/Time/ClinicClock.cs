@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Options;
 
 namespace ClinicHub.Api.Common.Time;
@@ -7,9 +8,11 @@ public sealed class ClinicOptions
     public const string SectionName = "Clinic";
 
     /// <summary>IANA or Windows time zone id of the clinic. All appointment times are wall-clock times in this zone.</summary>
+    [Required]
     public string TimeZoneId { get; set; } = "UTC";
 
     /// <summary>Patients may cancel only if the appointment starts more than this many hours from now.</summary>
+    [Range(0, 72)]
     public int CancellationCutoffHours { get; set; } = 2;
 }
 

@@ -1,16 +1,16 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using ClinicHub.Api.Common.Health;
 using ClinicHub.Api.Common.Auth;
 using ClinicHub.Api.Common.Errors;
 using ClinicHub.Api.Common.Handlers;
+using ClinicHub.Api.Common.Health;
 using ClinicHub.Api.Common.Http;
 using ClinicHub.Api.Common.Observability;
 using ClinicHub.Api.Common.OpenApi;
 using ClinicHub.Api.Common.Scheduling;
+using ClinicHub.Api.Common.Security;
 using ClinicHub.Api.Common.Time;
 using ClinicHub.Api.Data;
-using ClinicHub.Api.Domain;
 using ClinicHub.Api.Features.Appointments;
 using ClinicHub.Api.Features.Auth;
 using ClinicHub.Api.Features.Dashboard;
@@ -18,13 +18,13 @@ using ClinicHub.Api.Features.Doctors;
 using ClinicHub.Api.Features.Scheduling;
 using ClinicHub.Api.Features.Specialties;
 using FluentValidation;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(kestrel => kestrel.AddServerHeader = false);
 builder.AddClinicLogging();
 builder.AddClinicTelemetry();
+
 var services = builder.Services;
 var configuration = builder.Configuration;
 
@@ -34,7 +34,7 @@ services.AddDbContext<ClinicHubDbContext>(options =>
 services.AddSingleton<IDbConnectionFactory, SqlConnectionFactory>();
 
 services.AddSingleton(TimeProvider.System);
-services.Configure<ClinicOptions>(configuration.GetSection(ClinicOptions.SectionName));
+services.AddClinicOptions();
 services.AddSingleton<IClinicClock, ClinicClock>();
 
 services.AddValidatorsFromAssemblyContaining<Program>();
@@ -53,52 +53,28 @@ services.ConfigureHttpJsonOptions(options =>
 services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(options =>
     options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter())); // keeps Swagger enum schemas as strings
 
-// ---- Auth -----------------------------------------------------------------------------------
-var jwt = configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions();
-if (string.IsNullOrWhiteSpace(jwt.SigningKey) || jwt.SigningKey.Length < 32)
-{
-    throw new InvalidOperationException(
-        "Jwt:SigningKey must be configured (at least 32 characters). Use user-secrets or the Jwt__SigningKey environment variable.");
-}
+// ---- Security -------------------------------------------------------------------------------
+services.AddClinicAuth(builder.Environment);
+services.AddClinicRateLimiting();
+services.AddClinicForwardedHeaders(configuration);
 
-services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
-services.AddSingleton<ITokenService, TokenService>();
-services.AddSingleton<IPasswordService, PasswordService>();
-
-services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
-    {
-        options.MapInboundClaims = false;
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidIssuer = jwt.Issuer,
-            ValidAudience = jwt.Audience,
-            IssuerSigningKey = TokenService.CreateSigningKey(jwt.SigningKey),
-            ValidateIssuer = true,
-            ValidateAudience = true,
-            ValidateIssuerSigningKey = true,
-            ValidateLifetime = true,
-            ClockSkew = TimeSpan.FromSeconds(30),
-            NameClaimType = "name",
-            RoleClaimType = ClinicClaims.Role
-        };
-    });
-services.AddAuthorization();
-
-// ---- Web ------------------------------------------------------------------------------------
 const string CorsPolicy = "Frontend";
 services.AddCors(options => options.AddPolicy(CorsPolicy, policy =>
     policy.WithOrigins(configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [])
         .AllowAnyHeader()
-        .AllowAnyMethod()));
+        .AllowAnyMethod()
+        .WithExposedHeaders(CorrelationIdMiddleware.HeaderName)));
 
+// ---- Web ------------------------------------------------------------------------------------
 services.AddClinicHealthChecks();
 services.AddClinicApiVersioningAndSwagger();
 
 var app = builder.Build();
 
+app.UseClinicForwardedHeaders(configuration);
 app.UseCorrelationId();
 app.UseClinicRequestLogging();
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
@@ -107,8 +83,13 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI(options => options.DocumentTitle = "ClinicHub API");
 }
+else
+{
+    app.UseHsts();
+}
 
 app.UseCors(CorsPolicy);
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -124,7 +105,7 @@ app.MapVersionedApi()
 
 await InitializeDatabaseAsync(app);
 
-app.Run();
+await app.RunAsync();
 
 static async Task InitializeDatabaseAsync(WebApplication app)
 {
