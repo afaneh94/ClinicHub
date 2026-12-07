@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Build from the repository root:  docker build -f backend/Dockerfile -t clinichub-api .
 
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 # Restore first, from the project/props files only, so the layer is cached until dependencies change.
