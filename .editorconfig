@@ -41,3 +41,13 @@ dotnet_naming_style.underscore_camel.required_prefix = _
 
 [*.ts]
 quote_type = single
+
+# EF Core migrations are generated code: keep analyzers quiet there.
+[**/Migrations/*.cs]
+generated_code = true
+
+# ---- Analyzer tuning (AnalysisMode=Recommended, warnings are errors) ----
+[*.cs]
+# CA1848 (LoggerMessage delegates) is a micro-optimisation at this request volume;
+# keep it visible as a suggestion rather than failing the build.
+dotnet_diagnostic.CA1848.severity = suggestion

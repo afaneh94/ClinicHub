@@ -8,7 +8,7 @@ using static ClinicHub.Tests.TestSupport.TestData;
 
 namespace ClinicHub.Tests.Appointments;
 
-public class CancelAppointmentTests : IDisposable
+public sealed class CancelAppointmentTests : IDisposable
 {
     private readonly TestData _data = new();
     private readonly FakeClinicClock _clock = new(At(Monday, 7));

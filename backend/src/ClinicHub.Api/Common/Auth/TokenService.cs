@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using ClinicHub.Api.Domain;
 using Microsoft.Extensions.Options;
@@ -24,7 +25,7 @@ public sealed class TokenService(IOptions<JwtOptions> options, TimeProvider time
 
         var claims = new Dictionary<string, object>
         {
-            [JwtRegisteredClaimNames.Sub] = user.Id.ToString(),
+            [JwtRegisteredClaimNames.Sub] = user.Id.ToString(CultureInfo.InvariantCulture),
             [JwtRegisteredClaimNames.Email] = user.Email,
             [JwtRegisteredClaimNames.Name] = user.FullName,
             [ClinicClaims.Role] = user.Role.ToString(),
@@ -32,7 +33,7 @@ public sealed class TokenService(IOptions<JwtOptions> options, TimeProvider time
         };
         if (doctorId is not null)
         {
-            claims[ClinicClaims.DoctorId] = doctorId.Value.ToString();
+            claims[ClinicClaims.DoctorId] = doctorId.Value.ToString(CultureInfo.InvariantCulture);
         }
 
         var descriptor = new SecurityTokenDescriptor
