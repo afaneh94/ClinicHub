@@ -12,6 +12,10 @@ updates:
         patterns: ["OpenTelemetry*"]
       test:
         patterns: ["xunit*", "coverlet*", "Microsoft.NET.Test.Sdk", "Respawn", "NetArchTest*"]
+    ignore:
+      # Major upgrades (e.g. .NET 9 -> 11) are planned migrations, not bot bumps.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /frontend
@@ -39,8 +43,16 @@ updates:
     directory: /backend
     schedule:
       interval: monthly
+    ignore:
+      # Major upgrades (e.g. .NET 9 -> 11) are planned migrations, not bot bumps.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker
     directory: /frontend
     schedule:
       interval: monthly
+    ignore:
+      # Major upgrades (e.g. .NET 9 -> 11) are planned migrations, not bot bumps.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
