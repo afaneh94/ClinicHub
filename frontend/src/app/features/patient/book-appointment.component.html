@@ -1,0 +1,121 @@
+<div class="page">
+  <div class="page-header">
+    <div>
+      <h1>Book an appointment</h1>
+      <p>Choose a specialty, a doctor and a free time slot.</p>
+    </div>
+  </div>
+
+  <mat-card appearance="outlined">
+    <mat-stepper linear #stepper [orientation]="'horizontal'">
+      <!-- 1. Specialty -->
+      <mat-step [completed]="!!specialty()" label="Specialty">
+        @if (specialties.isLoading()) {
+          <mat-progress-bar mode="indeterminate" />
+        }
+        <div class="tile-grid">
+          @for (s of specialties.value() ?? []; track s.id) {
+            <button type="button" class="tile" [class.selected]="specialty()?.id === s.id"
+                    [disabled]="s.doctorCount === 0" (click)="selectSpecialty(s)">
+              <mat-icon>medical_information</mat-icon>
+              <span class="tile-title">{{ s.name }}</span>
+              <span class="tile-sub">{{ s.description }}</span>
+              <span class="tile-meta">{{ s.doctorCount }} doctor{{ s.doctorCount === 1 ? '' : 's' }}</span>
+            </button>
+          }
+        </div>
+      </mat-step>
+
+      <!-- 2. Doctor -->
+      <mat-step [completed]="!!doctor()" label="Doctor">
+        @if (doctors.isLoading()) {
+          <mat-progress-bar mode="indeterminate" />
+        }
+        <div class="tile-grid">
+          @for (d of doctors.value() ?? []; track d.id) {
+            <button type="button" class="tile" [class.selected]="doctor()?.id === d.id" (click)="selectDoctor(d)">
+              <mat-icon>person</mat-icon>
+              <span class="tile-title">{{ d.fullName }}</span>
+              <span class="tile-sub">{{ d.bio }}</span>
+              <span class="tile-meta">{{ d.specialtyName }}</span>
+            </button>
+          } @empty {
+            @if (!doctors.isLoading()) {
+              <p class="muted">No doctors available for this specialty.</p>
+            }
+          }
+        </div>
+        <div class="actions"><button mat-button matStepperPrevious>Back</button></div>
+      </mat-step>
+
+      <!-- 3. Date & time -->
+      <mat-step [completed]="!!slot()" label="Date & time">
+        <div class="date-time">
+          <mat-card appearance="outlined" class="calendar">
+            <mat-calendar [selected]="date()" [minDate]="minDate" [maxDate]="maxDate" (selectedChange)="selectDate($event)" />
+          </mat-card>
+
+          <div class="slots">
+            @if (!date()) {
+              <div class="empty-state"><mat-icon>calendar_month</mat-icon><p>Pick a date to see free slots.</p></div>
+            } @else if (slots.isLoading()) {
+              <mat-progress-bar mode="indeterminate" />
+            } @else if (slots.error()) {
+              <p class="error">Could not load slots. Please try again.</p>
+            } @else if ((slots.value()?.slots ?? []).length === 0) {
+              <div class="empty-state">
+                <mat-icon>event_busy</mat-icon>
+                <p>No free slots on {{ date() | date: 'fullDate' }}. Try another day.</p>
+              </div>
+            } @else {
+              <h3>{{ date() | date: 'fullDate' }}</h3>
+              @for (group of [{ label: 'Morning', items: morningSlots() }, { label: 'Afternoon', items: afternoonSlots() }]; track group.label) {
+                @if (group.items.length) {
+                  <h4 class="muted">{{ group.label }}</h4>
+                  <mat-chip-listbox [attr.aria-label]="group.label + ' slots'">
+                    @for (s of group.items; track s.start) {
+                      <mat-chip-option [selected]="slot()?.start === s.start" (click)="selectSlot(s)">
+                        {{ timeOf(s.start) }}
+                      </mat-chip-option>
+                    }
+                  </mat-chip-listbox>
+                }
+              }
+            }
+            @if (bookingError()) {
+              <p class="error" role="alert">{{ bookingError() }}</p>
+            }
+          </div>
+        </div>
+        <div class="actions">
+          <button mat-button matStepperPrevious>Back</button>
+          <button mat-flat-button matStepperNext [disabled]="!slot()">Continue</button>
+        </div>
+      </mat-step>
+
+      <!-- 4. Confirm -->
+      <mat-step label="Confirm">
+        @if (slot(); as s) {
+          <dl class="summary">
+            <dt>Specialty</dt><dd>{{ specialty()?.name }}</dd>
+            <dt>Doctor</dt><dd>{{ doctor()?.fullName }}</dd>
+            <dt>Date</dt><dd>{{ s.start | date: 'fullDate' }}</dd>
+            <dt>Time</dt><dd>{{ timeOf(s.start) }} – {{ timeOf(s.end) }}</dd>
+          </dl>
+          <mat-form-field appearance="outline" class="full-width">
+            <mat-label>Reason for visit (optional)</mat-label>
+            <textarea matInput [formControl]="reason" rows="3" maxlength="500"></textarea>
+            <mat-hint align="end">{{ reason.value.length }}/500</mat-hint>
+          </mat-form-field>
+          <p class="muted">You can cancel online up to 2 hours before the appointment.</p>
+        }
+        <div class="actions">
+          <button mat-button matStepperPrevious [disabled]="booking()">Back</button>
+          <button mat-flat-button (click)="confirm()" [disabled]="booking() || !slot()">
+            <mat-icon>check</mat-icon> Confirm booking
+          </button>
+        </div>
+      </mat-step>
+    </mat-stepper>
+  </mat-card>
+</div>

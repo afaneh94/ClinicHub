@@ -1,0 +1,107 @@
+<div class="page">
+  <div class="page-header">
+    <div>
+      <h1>My schedule</h1>
+      <p>Weekly working hours define the slots patients can book. Block dates for leave or conferences.</p>
+    </div>
+  </div>
+
+  <div class="columns">
+    <mat-card appearance="outlined">
+      <mat-card-header>
+        <mat-card-title>Weekly availability</mat-card-title>
+        <mat-card-subtitle>Windows on the same day must not overlap</mat-card-subtitle>
+      </mat-card-header>
+      @if (loading() || saving()) {
+        <mat-progress-bar mode="indeterminate" />
+      }
+      <mat-card-content>
+        @for (group of windows.controls; track group; let i = $index) {
+          <div class="window" [formGroup]="group">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Day</mat-label>
+              <mat-select formControlName="dayOfWeek">
+                @for (day of days; track day) {
+                  <mat-option [value]="day">{{ day }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>From</mat-label>
+              <input matInput type="time" formControlName="startTime" />
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>To</mat-label>
+              <input matInput type="time" formControlName="endTime" />
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Minutes</mat-label>
+              <mat-select formControlName="slotMinutes">
+                @for (len of slotLengths; track len) {
+                  <mat-option [value]="len">{{ len }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+            <button mat-icon-button type="button" (click)="removeWindow(i)" aria-label="Remove window" matTooltip="Remove">
+              <mat-icon>delete</mat-icon>
+            </button>
+            @if (group.hasError('endBeforeStart')) {
+              <span class="error">End time must be after start time.</span>
+            } @else if (group.hasError('tooShort')) {
+              <span class="error">Window is shorter than one slot.</span>
+            }
+          </div>
+        } @empty {
+          <p class="muted">No working hours yet - patients cannot book you until you add some.</p>
+        }
+      </mat-card-content>
+      <mat-card-actions align="end">
+        <button mat-button type="button" (click)="addWindow()"><mat-icon>add</mat-icon> Add window</button>
+        <button mat-flat-button type="button" (click)="saveAvailability()" [disabled]="saving() || windows.pristine">Save schedule</button>
+      </mat-card-actions>
+    </mat-card>
+
+    <mat-card appearance="outlined">
+      <mat-card-header>
+        <mat-card-title>Time off</mat-card-title>
+        <mat-card-subtitle>No slots are offered on blocked dates</mat-card-subtitle>
+      </mat-card-header>
+      <mat-card-content>
+        <form [formGroup]="timeOffForm" (ngSubmit)="addTimeOff()" class="time-off-form">
+          <mat-form-field appearance="outline">
+            <mat-label>Date range</mat-label>
+            <mat-date-range-input [rangePicker]="rangePicker" [min]="minDate">
+              <input matStartDate formControlName="startDate" placeholder="Start" />
+              <input matEndDate formControlName="endDate" placeholder="End" />
+            </mat-date-range-input>
+            <mat-datepicker-toggle matIconSuffix [for]="rangePicker" />
+            <mat-date-range-picker #rangePicker />
+            <mat-error>Choose a start and end date</mat-error>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Reason (optional)</mat-label>
+            <input matInput formControlName="reason" maxlength="200" />
+          </mat-form-field>
+          <button mat-flat-button type="submit">Block dates</button>
+        </form>
+
+        <mat-list>
+          @for (t of timeOff.value() ?? []; track t.id) {
+            <mat-list-item>
+              <mat-icon matListItemIcon>event_busy</mat-icon>
+              <span matListItemTitle>
+                {{ t.startDate | date: 'mediumDate' }}@if (t.endDate !== t.startDate) { – {{ t.endDate | date: 'mediumDate' }} }
+              </span>
+              <span matListItemLine>{{ t.reason || 'No reason' }}</span>
+              <button mat-icon-button matListItemMeta (click)="removeTimeOff(t.id)" aria-label="Remove time off">
+                <mat-icon>close</mat-icon>
+              </button>
+            </mat-list-item>
+          } @empty {
+            <p class="muted">No upcoming time off.</p>
+          }
+        </mat-list>
+      </mat-card-content>
+    </mat-card>
+  </div>
+</div>

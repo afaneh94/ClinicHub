@@ -1,0 +1,32 @@
+:host {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 16px;
+  box-sizing: border-box;
+  background: linear-gradient(160deg, var(--mat-sys-primary-container), var(--mat-sys-surface-container-lowest) 60%);
+}
+
+mat-card { width: 100%; max-width: 420px; padding: 8px; }
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--mat-sys-primary);
+  font: var(--mat-sys-title-large);
+  margin-bottom: 8px;
+}
+
+form { display: flex; flex-direction: column; margin-top: 16px; }
+.submit { margin-top: 8px; height: 44px; }
+.footer { margin-top: 16px; text-align: center; }
+
+.demo {
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--mat-sys-surface-container);
+  font-size: 13px;
+  button { margin: 4px 4px 0 0; }
+}

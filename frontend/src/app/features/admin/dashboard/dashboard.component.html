@@ -1,0 +1,110 @@
+<div class="page">
+  <div class="page-header">
+    <div>
+      <h1>Dashboard</h1>
+      @if (stats.value(); as s) {
+        <p>{{ s.from | date: 'mediumDate' }} – {{ s.to | date: 'mediumDate' }}</p>
+      }
+    </div>
+    <form class="filters" [formGroup]="range" (ngSubmit)="applyRange()">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Period</mat-label>
+        <mat-date-range-input [rangePicker]="picker">
+          <input matStartDate formControlName="from" placeholder="From" />
+          <input matEndDate formControlName="to" placeholder="To" />
+        </mat-date-range-input>
+        <mat-datepicker-toggle matIconSuffix [for]="picker" />
+        <mat-date-range-picker #picker />
+      </mat-form-field>
+      <button mat-flat-button type="submit">Apply</button>
+      <button mat-button type="button" (click)="resetRange()">Default</button>
+    </form>
+  </div>
+
+  @if (stats.isLoading()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+  @if (stats.error()) {
+    <p class="error">Could not load statistics.</p>
+  }
+
+  @if (stats.value(); as s) {
+    <div class="tiles">
+      <mat-card appearance="outlined" class="tile">
+        <span class="label">Appointments in period</span>
+        <span class="value">{{ s.summary.totalAppointments | number }}</span>
+        <span class="sub">{{ s.summary.completed }} completed · {{ s.summary.cancelled }} cancelled</span>
+      </mat-card>
+      <mat-card appearance="outlined" class="tile">
+        <span class="label">No-show rate</span>
+        <span class="value">{{ s.summary.noShowRate | percent: '1.1-1' }}</span>
+        <span class="sub">{{ s.summary.noShow }} no-shows of {{ s.summary.completed + s.summary.noShow }} attended-or-missed</span>
+      </mat-card>
+      <mat-card appearance="outlined" class="tile">
+        <span class="label">Upcoming (next 7 days)</span>
+        <span class="value">{{ s.summary.upcomingNext7Days | number }}</span>
+        <span class="sub">scheduled appointments</span>
+      </mat-card>
+      <mat-card appearance="outlined" class="tile">
+        <span class="label">Active doctors / patients</span>
+        <span class="value">{{ s.summary.activeDoctors }} / {{ s.summary.patients }}</span>
+        <span class="sub">registered accounts</span>
+      </mat-card>
+    </div>
+
+    <div class="grid">
+      <mat-card appearance="outlined">
+        <mat-card-header>
+          <mat-card-title>Appointments per day by status</mat-card-title>
+          <span class="spacer"></span>
+          <mat-button-toggle-group [value]="view()" (change)="view.set($event.value)" hideSingleSelectionIndicator aria-label="View">
+            <mat-button-toggle value="chart"><mat-icon>bar_chart</mat-icon></mat-button-toggle>
+            <mat-button-toggle value="table"><mat-icon>table_rows</mat-icon></mat-button-toggle>
+          </mat-button-toggle-group>
+        </mat-card-header>
+        <mat-card-content>
+          @if (s.perDay.length === 0) {
+            <p class="muted">No appointments in this period.</p>
+          } @else if (view() === 'chart') {
+            <app-daily-chart [days]="s.perDay" />
+          } @else {
+            <div class="table-scroll">
+              <table mat-table [dataSource]="s.perDay">
+                <ng-container matColumnDef="day">
+                  <th mat-header-cell *matHeaderCellDef>Day</th>
+                  <td mat-cell *matCellDef="let d">{{ d.day | date: 'EEE d MMM' }}</td>
+                </ng-container>
+                @for (col of ['scheduled', 'completed', 'cancelled', 'noShow', 'total']; track col) {
+                  <ng-container [matColumnDef]="col">
+                    <th mat-header-cell *matHeaderCellDef class="num">{{ col === 'noShow' ? 'No-show' : (col | titlecase) }}</th>
+                    <td mat-cell *matCellDef="let d" class="num">{{ d[col] }}</td>
+                  </ng-container>
+                }
+                <tr mat-header-row *matHeaderRowDef="dayColumns; sticky: true"></tr>
+                <tr mat-row *matRowDef="let row; columns: dayColumns"></tr>
+              </table>
+            </div>
+          }
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined">
+        <mat-card-header><mat-card-title>Busiest doctors</mat-card-title></mat-card-header>
+        <mat-card-content>
+          @for (d of s.busiestDoctors; track d.doctorId) {
+            <div class="doctor">
+              <div class="doctor-head">
+                <span><strong>{{ d.doctorName }}</strong><span class="muted"> · {{ d.specialtyName }}</span></span>
+                <span class="num">{{ d.appointments }}</span>
+              </div>
+              <div class="bar-track"><div class="bar" [style.width.%]="(d.appointments / maxDoctorLoad()) * 100"></div></div>
+              <span class="muted small">{{ d.completed }} completed · no-show rate {{ d.noShowRate | percent: '1.0-1' }}</span>
+            </div>
+          } @empty {
+            <p class="muted">No data.</p>
+          }
+        </mat-card-content>
+      </mat-card>
+    </div>
+  }
+</div>

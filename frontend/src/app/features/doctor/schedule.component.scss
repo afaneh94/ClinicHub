@@ -1,0 +1,22 @@
+.columns {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 16px;
+  align-items: start;
+  @media (max-width: 1000px) { grid-template-columns: 1fr; }
+}
+
+mat-card-content { padding-top: 16px; }
+
+.window {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+
+  .error { grid-column: 1 / -1; color: var(--mat-sys-error); font-size: 12px; }
+  @media (max-width: 600px) { grid-template-columns: 1fr 1fr; }
+}
+
+.time-off-form { display: flex; flex-direction: column; }
