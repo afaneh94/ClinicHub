@@ -17,6 +17,9 @@ public class Appointment
     public DateTime CreatedAtUtc { get; set; }
     public DateTime? CancelledAtUtc { get; set; }
 
+    /// <summary>Set when this appointment replaced another one through a reschedule.</summary>
+    public int? RescheduledFromAppointmentId { get; set; }
+
     public Doctor Doctor { get; set; } = null!;
     public User Patient { get; set; } = null!;
 }

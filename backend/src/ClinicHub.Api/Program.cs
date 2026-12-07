@@ -46,6 +46,7 @@ services.AddSingleton<IClinicClock, ClinicClock>();
 services.AddValidatorsFromAssemblyContaining<Program>();
 services.AddFeatureHandlers(typeof(Program).Assembly);
 services.AddScoped<SlotAvailabilityService>();
+services.AddScoped<SlotBooking>();
 services.AddScoped<DbSeeder>();
 services.AddScoped<SessionIssuer>();
 services.AddScoped<IAuditTrail, AuditTrail>();

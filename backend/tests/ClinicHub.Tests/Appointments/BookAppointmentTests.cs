@@ -1,11 +1,7 @@
-using ClinicHub.Api.Common.Auditing;
 using ClinicHub.Api.Common.Errors;
-using ClinicHub.Api.Common.Messaging;
-using ClinicHub.Api.Common.Scheduling;
 using ClinicHub.Api.Domain;
 using ClinicHub.Api.Features.Appointments;
 using ClinicHub.Tests.TestSupport;
-using Microsoft.AspNetCore.Http;
 using static ClinicHub.Tests.TestSupport.TestData;
 
 namespace ClinicHub.Tests.Appointments;
@@ -18,7 +14,7 @@ public sealed class BookAppointmentTests : IDisposable
 
     public BookAppointmentTests()
     {
-        _handler = new BookAppointment.Handler(_data.Db, new SlotAvailabilityService(_data.Db, _clock), _clock, new AuditTrail(_data.Db, _clock, new HttpContextAccessor()), new Outbox(_data.Db, _clock, new HttpContextAccessor()), TestMetrics.Create());
+        _handler = HandlerFactory.Book(_data, _clock);
     }
 
     private Task<AppointmentDto> Book(int patientId, DateTime start, Doctor? doctor = null) =>

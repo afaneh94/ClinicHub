@@ -72,3 +72,20 @@ public sealed class AppointmentReminderDueHandler(ClinicHubDbContext db, INotifi
             $"Reminder: you have an appointment with {appointment.DoctorName} on {appointment.When}.", ct);
     }
 }
+
+public sealed class AppointmentRescheduledHandler(ClinicHubDbContext db, INotificationSender sender)
+    : OutboxMessageHandler<AppointmentRescheduled>
+{
+    protected override async Task HandleAsync(OutboxEnvelope envelope, AppointmentRescheduled domainEvent, CancellationToken ct)
+    {
+        var previous = await db.FindAsync(domainEvent.PreviousAppointmentId, ct);
+        var current = await db.FindAsync(domainEvent.NewAppointmentId, ct);
+        if (previous is null || current is null)
+        {
+            return;
+        }
+
+        await sender.SendAsync(envelope, current.PatientId, "reschedule", "Appointment rescheduled",
+            $"Your appointment with {current.DoctorName} has moved from {previous.When} to {current.When}.", ct);
+    }
+}

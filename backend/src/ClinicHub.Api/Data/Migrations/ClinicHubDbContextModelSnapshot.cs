@@ -49,6 +49,9 @@ namespace ClinicHub.Api.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<int?>("RescheduledFromAppointmentId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("StartTime")
                         .HasColumnType("datetime2");
 
@@ -62,6 +65,8 @@ namespace ClinicHub.Api.Data.Migrations
                         .HasColumnType("nvarchar(4000)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("RescheduledFromAppointmentId");
 
                     b.HasIndex("DoctorId", "StartTime")
                         .IsUnique()
@@ -450,6 +455,11 @@ namespace ClinicHub.Api.Data.Migrations
                         .HasForeignKey("PatientId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("ClinicHub.Api.Domain.Appointment", null)
+                        .WithMany()
+                        .HasForeignKey("RescheduledFromAppointmentId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Doctor");
 

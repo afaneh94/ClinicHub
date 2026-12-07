@@ -34,6 +34,11 @@ public class AppointmentConfiguration : IEntityTypeConfiguration<Appointment>
             .HasForeignKey(a => a.DoctorId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasOne<Appointment>()
+            .WithMany()
+            .HasForeignKey(a => a.RescheduledFromAppointmentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne(a => a.Patient)
             .WithMany()
             .HasForeignKey(a => a.PatientId)

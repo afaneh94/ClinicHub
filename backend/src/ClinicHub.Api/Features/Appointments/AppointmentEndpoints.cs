@@ -51,6 +51,19 @@ public static class AppointmentEndpoints
             .WithSummary("Cancel an appointment")
             .WithDescription("Patients: more than the configured cut-off (default 2 h) before start. Admins: any time before start.");
 
+        group.MapPost("/{id:int}/reschedule", (int id, RescheduleAppointment.Request request, ClaimsPrincipal user, RescheduleAppointment.Handler handler, CancellationToken ct) =>
+                handler.HandleAsync(id, user.GetUserId(), request, ct))
+            .RequireAuthorization(p => p.RequireRole(Roles.Patient))
+            .WithValidation<RescheduleAppointment.Request>()
+            .Produces<AppointmentDto>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithName("RescheduleAppointment")
+            .WithSummary("Move my appointment to another free slot with the same doctor (patient)")
+            .WithDescription("Atomic: books the new slot and cancels the old appointment in one transaction. " +
+                             "Subject to the cancellation cut-off and the normal booking rules.");
+
         // Doctor
         group.MapGet("/agenda", (DateOnly? date, ClaimsPrincipal user, GetDoctorAgenda.Handler handler, IClinicClock clock, CancellationToken ct) =>
                 handler.HandleAsync(user.GetDoctorId(), date ?? clock.Today, ct))
