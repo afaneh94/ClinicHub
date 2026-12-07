@@ -1,2 +1,6 @@
 * text=auto
 *.png binary
+# Files consumed inside Linux containers keep LF even on Windows checkouts.
+Dockerfile text eol=lf
+*.conf text eol=lf
+*.sh text eol=lf
