@@ -1,0 +1,12 @@
+# Build context for backend/Dockerfile is the repository root (it needs the root .editorconfig,
+# which carries analyzer severities enforced by TreatWarningsAsErrors).
+**/bin
+**/obj
+**/*.user
+**/TestResults
+.git
+.github
+docs
+database
+frontend
+backend/tests

@@ -1,13 +1,17 @@
-# Local demo stack: SQL Server 2022 + ClinicHub API.
-#   docker compose up --build
-# API: http://localhost:5103/swagger   (run the Angular app separately with `npm start` in ./frontend)
-# The values below are for local demos only - never reuse them in a real deployment.
+# Local demo stack: SQL Server 2022 + ClinicHub API + Angular app behind nginx.
+#   docker compose up --build        ->  http://localhost:8080  (API docs: http://localhost:5103/swagger)
+#
+# SQL Server needs ~2 GB of RAM for itself. The defaults below are demo-only placeholders; override them
+# through the environment or an untracked .env file (JWT_SIGNING_KEY, MSSQL_SA_PASSWORD) and never reuse
+# them for a real deployment.
+name: clinichub
+
 services:
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2022-latest
     environment:
       ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: "ClinicHub_Dev_Passw0rd!"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-ClinicHub_Dev_Passw0rd!}
     ports:
       - "14333:1433"
     volumes:
@@ -17,22 +21,53 @@ services:
       interval: 10s
       timeout: 5s
       retries: 12
-      start_period: 20s
+      start_period: 30s
+    networks: [clinic]
 
   api:
     build:
-      context: ./backend
+      context: .
+      dockerfile: backend/Dockerfile
     depends_on:
       sqlserver:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Development   # enables Swagger and demo seeding
-      ConnectionStrings__ClinicHub: "Server=sqlserver,1433;Database=ClinicHubDb;User Id=sa;Password=ClinicHub_Dev_Passw0rd!;TrustServerCertificate=True"
-      Jwt__SigningKey: "DOCKER-DEV-ONLY-PLACEHOLDER-KEY-change-me-0123456789abcdef"
+      ConnectionStrings__ClinicHub: "Server=sqlserver,1433;Database=ClinicHubDb;User Id=sa;Password=${MSSQL_SA_PASSWORD:-ClinicHub_Dev_Passw0rd!};TrustServerCertificate=True"
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-DOCKER-DEV-ONLY-PLACEHOLDER-KEY-change-me-0123456789abcdef}
       Database__MigrateOnStartup: "true"
       Database__SeedDemoData: "true"
+      Logging__Json: "true"
+      # Trust X-Forwarded-For from nginx on this network only, so rate limiting sees real client IPs.
+      ForwardedHeaders__KnownNetworks__0: "172.28.0.0/16"
+      Cors__AllowedOrigins__0: "http://localhost:8080"
+      # Uncomment to ship traces/metrics to an OTLP collector (e.g. Aspire dashboard, Jaeger, Grafana Alloy).
+      # OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4317"
     ports:
       - "5103:8080"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && head -1 <&3 | grep -q ' 200 '"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    networks: [clinic]
+
+  web:
+    build:
+      context: ./frontend
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    networks: [clinic]
+
+networks:
+  clinic:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
 
 volumes:
   sqldata:
