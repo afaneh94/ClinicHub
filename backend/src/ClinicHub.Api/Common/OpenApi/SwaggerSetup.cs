@@ -1,11 +1,25 @@
+using Asp.Versioning;
+using ClinicHub.Api.Common.Http;
 using Microsoft.OpenApi.Models;
 
 namespace ClinicHub.Api.Common.OpenApi;
 
 public static class SwaggerSetup
 {
-    public static IServiceCollection AddClinicSwagger(this IServiceCollection services)
+    public static IServiceCollection AddClinicApiVersioningAndSwagger(this IServiceCollection services)
     {
+        services.AddApiVersioning(options =>
+            {
+                options.DefaultApiVersion = ApiRoutes.V1;
+                options.ReportApiVersions = true; // api-supported-versions response header
+                options.ApiVersionReader = new UrlSegmentApiVersionReader();
+            })
+            .AddApiExplorer(options =>
+            {
+                options.GroupNameFormat = "'v'V";          // swagger document "v1"
+                options.SubstituteApiVersionInUrl = true; // show /api/v1/... instead of /api/v{version}/...
+            });
+
         services.AddEndpointsApiExplorer();
         services.AddSwaggerGen(options =>
         {
@@ -13,7 +27,8 @@ public static class SwaggerSetup
             {
                 Title = "ClinicHub API",
                 Version = "v1",
-                Description = "Clinic appointment booking API (vertical slices, Minimal APIs, EF Core + Dapper)."
+                Description = "Clinic appointment booking API (vertical slices, Minimal APIs, EF Core + Dapper). " +
+                              "Errors are RFC 7807 problem details carrying a traceId."
             });
 
             // Slices use nested types such as BookAppointment.Request; make schema ids unique and readable.
@@ -22,7 +37,7 @@ public static class SwaggerSetup
             var scheme = new OpenApiSecurityScheme
             {
                 Name = "Authorization",
-                Description = "Paste the access token returned by /api/auth/login.",
+                Description = "Paste the accessToken returned by /api/v1/auth/login.",
                 In = ParameterLocation.Header,
                 Type = SecuritySchemeType.Http,
                 Scheme = "bearer",
@@ -39,7 +54,7 @@ public static class SwaggerSetup
     private static string SchemaId(Type type)
     {
         var name = type.IsGenericType
-            ? $"{type.Name[..type.Name.IndexOf('`')]}Of{string.Join("And", type.GetGenericArguments().Select(SchemaId))}"
+            ? $"{type.Name[..type.Name.IndexOf('`', StringComparison.Ordinal)]}Of{string.Join("And", type.GetGenericArguments().Select(SchemaId))}"
             : type.Name;
 
         return type.DeclaringType is { } parent ? $"{SchemaId(parent)}{name}" : name;

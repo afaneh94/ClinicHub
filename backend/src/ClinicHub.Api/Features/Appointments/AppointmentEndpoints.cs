@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using ClinicHub.Api.Common.Auth;
+using ClinicHub.Api.Common.Time;
 using ClinicHub.Api.Common.Validation;
 using ClinicHub.Api.Domain;
 
@@ -9,51 +10,70 @@ public static class AppointmentEndpoints
 {
     public static IEndpointRouteBuilder MapAppointmentEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/appointments").WithTags("Appointments").RequireAuthorization();
+        var group = app.MapGroup("/appointments")
+            .WithTags("Appointments")
+            .RequireAuthorization()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
 
         // Patient
         group.MapPost("/", async (BookAppointment.Request request, ClaimsPrincipal user, BookAppointment.Handler handler, CancellationToken ct) =>
             {
                 var booked = await handler.HandleAsync(user.GetUserId(), request, ct);
-                return Results.Created($"/api/appointments/{booked.Id}", booked);
+                return TypedResults.Created($"/api/v1/appointments/{booked.Id}", booked);
             })
             .RequireAuthorization(p => p.RequireRole(Roles.Patient))
             .WithValidation<BookAppointment.Request>()
-            .Produces<AppointmentDto>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
-            .WithSummary("Book an appointment (patient)");
+            .WithName("BookAppointment")
+            .WithSummary("Book an appointment (patient)")
+            .WithDescription("409 if the slot was taken (including by a concurrent request); 422 if the time is not a bookable slot.");
 
         group.MapGet("/mine", (AppointmentScope? scope, ClaimsPrincipal user, GetMyAppointments.Handler handler, CancellationToken ct) =>
                 handler.HandleAsync(user.GetUserId(), scope ?? AppointmentScope.Upcoming, ct))
             .RequireAuthorization(p => p.RequireRole(Roles.Patient))
+            .Produces<IReadOnlyList<AppointmentDto>>()
+            .WithName("GetMyAppointments")
             .WithSummary("My upcoming or past appointments (patient)");
 
         group.MapPost("/{id:int}/cancel", async (int id, ClaimsPrincipal user, CancelAppointment.Handler handler, CancellationToken ct) =>
             {
                 await handler.HandleAsync(id, user.GetUserId(), user.IsInRole(Roles.Admin), ct);
-                return Results.NoContent();
+                return TypedResults.NoContent();
             })
             .RequireAuthorization(p => p.RequireRole(Roles.Patient, Roles.Admin))
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
-            .WithSummary("Cancel an appointment (patient: > 2h before start; admin: any time before start)");
+            .WithName("CancelAppointment")
+            .WithSummary("Cancel an appointment")
+            .WithDescription("Patients: more than the configured cut-off (default 2 h) before start. Admins: any time before start.");
 
         // Doctor
-        group.MapGet("/agenda", (DateOnly? date, ClaimsPrincipal user, GetDoctorAgenda.Handler handler, Common.Time.IClinicClock clock, CancellationToken ct) =>
+        group.MapGet("/agenda", (DateOnly? date, ClaimsPrincipal user, GetDoctorAgenda.Handler handler, IClinicClock clock, CancellationToken ct) =>
                 handler.HandleAsync(user.GetDoctorId(), date ?? clock.Today, ct))
             .RequireAuthorization(p => p.RequireRole(Roles.Doctor))
+            .Produces<GetDoctorAgenda.Response>()
+            .WithName("GetDoctorAgenda")
             .WithSummary("My agenda for a day (doctor)");
 
         group.MapPatch("/{id:int}/outcome", (int id, RecordOutcome.Request request, ClaimsPrincipal user, RecordOutcome.Handler handler, CancellationToken ct) =>
                 handler.HandleAsync(id, user.GetDoctorId(), request, ct))
             .RequireAuthorization(p => p.RequireRole(Roles.Doctor))
             .WithValidation<RecordOutcome.Request>()
+            .Produces<AppointmentDto>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithName("RecordOutcome")
             .WithSummary("Mark Completed / NoShow and add visit notes (doctor)");
 
         // Admin
         group.MapGet("/", ([AsParameters] ListAppointments.Query query, ListAppointments.Handler handler, CancellationToken ct) =>
                 handler.HandleAsync(query, ct))
             .RequireAuthorization(p => p.RequireRole(Roles.Admin))
+            .Produces<PagedResult<AppointmentDto>>()
+            .WithName("ListAppointments")
             .WithSummary("All appointments with filters and paging (admin)");
 
         return app;

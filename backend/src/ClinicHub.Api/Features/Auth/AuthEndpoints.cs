@@ -8,26 +8,31 @@ public static class AuthEndpoints
 {
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/auth").WithTags("Auth");
+        var group = app.MapGroup("/auth").WithTags("Auth");
 
         group.MapPost("/register", async (Register.Request request, Register.Handler handler, CancellationToken ct) =>
-                Results.Ok(await handler.HandleAsync(request, ct)))
+                TypedResults.Ok(await handler.HandleAsync(request, ct)))
             .WithValidation<Register.Request>()
-            .Produces<AuthResponse>()
             .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithName("Register")
             .WithSummary("Register a new patient account")
+            .WithDescription("Creates a Patient account and signs it in. Doctor and admin accounts are created by an admin.")
             .AllowAnonymous();
 
         group.MapPost("/login", async (Login.Request request, Login.Handler handler, CancellationToken ct) =>
-                Results.Ok(await handler.HandleAsync(request, ct)))
+                TypedResults.Ok(await handler.HandleAsync(request, ct)))
             .WithValidation<Login.Request>()
-            .Produces<AuthResponse>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .WithSummary("Log in and receive a JWT")
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .WithName("Login")
+            .WithSummary("Log in and receive an access token")
             .AllowAnonymous();
 
         group.MapGet("/me", (ClaimsPrincipal user, GetCurrentUser.Handler handler, CancellationToken ct) =>
                 handler.HandleAsync(user.GetUserId(), ct))
+            .Produces<UserDto>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .WithName("GetCurrentUser")
             .WithSummary("Get the signed-in user")
             .RequireAuthorization();
 

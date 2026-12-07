@@ -4,6 +4,7 @@ using ClinicHub.Api.Common;
 using ClinicHub.Api.Common.Auth;
 using ClinicHub.Api.Common.Errors;
 using ClinicHub.Api.Common.Handlers;
+using ClinicHub.Api.Common.Http;
 using ClinicHub.Api.Common.OpenApi;
 using ClinicHub.Api.Common.Scheduling;
 using ClinicHub.Api.Common.Time;
@@ -40,7 +41,7 @@ services.AddScoped<SlotAvailabilityService>();
 services.AddScoped<DbSeeder>();
 
 services.AddExceptionHandler<GlobalExceptionHandler>();
-services.AddProblemDetails();
+services.AddClinicProblemDetails();
 
 services.ConfigureHttpJsonOptions(options =>
 {
@@ -90,7 +91,7 @@ services.AddCors(options => options.AddPolicy(CorsPolicy, policy =>
         .AllowAnyMethod()));
 
 services.AddHealthChecks().AddDbContextCheck<ClinicHubDbContext>("database");
-services.AddClinicSwagger();
+services.AddClinicApiVersioningAndSwagger();
 
 var app = builder.Build();
 
@@ -110,12 +111,13 @@ app.UseAuthorization();
 app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = HealthResponseWriter.WriteAsync })
     .WithTags("Health");
 
-app.MapAuthEndpoints()
-   .MapSpecialtyEndpoints()
-   .MapDoctorEndpoints()
-   .MapScheduleEndpoints()
-   .MapAppointmentEndpoints()
-   .MapDashboardEndpoints();
+app.MapVersionedApi()
+    .MapAuthEndpoints()
+    .MapSpecialtyEndpoints()
+    .MapDoctorEndpoints()
+    .MapScheduleEndpoints()
+    .MapAppointmentEndpoints()
+    .MapDashboardEndpoints();
 
 await InitializeDatabaseAsync(app);
 
