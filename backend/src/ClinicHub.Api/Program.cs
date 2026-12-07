@@ -5,6 +5,7 @@ using ClinicHub.Api.Common.Auth;
 using ClinicHub.Api.Common.Errors;
 using ClinicHub.Api.Common.Handlers;
 using ClinicHub.Api.Common.OpenApi;
+using ClinicHub.Api.Common.Scheduling;
 using ClinicHub.Api.Common.Time;
 using ClinicHub.Api.Data;
 using ClinicHub.Api.Domain;

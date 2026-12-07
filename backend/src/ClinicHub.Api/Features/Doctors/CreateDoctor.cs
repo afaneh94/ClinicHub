@@ -2,9 +2,9 @@ using ClinicHub.Api.Common.Auth;
 using ClinicHub.Api.Common.Errors;
 using ClinicHub.Api.Common.Handlers;
 using ClinicHub.Api.Common.Time;
+using ClinicHub.Api.Common.Validation;
 using ClinicHub.Api.Data;
 using ClinicHub.Api.Domain;
-using ClinicHub.Api.Features.Auth;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 

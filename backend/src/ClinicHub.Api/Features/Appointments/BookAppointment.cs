@@ -1,11 +1,11 @@
 using ClinicHub.Api.Common.Errors;
 using ClinicHub.Api.Common.Handlers;
+using ClinicHub.Api.Common.Scheduling;
 using ClinicHub.Api.Common.Time;
 using ClinicHub.Api.Data;
 using ClinicHub.Api.Data.Configurations;
 using ClinicHub.Api.Domain;
-using ClinicHub.Api.Features.Doctors;
-using ClinicHub.Api.Features.Scheduling;
+using ClinicHub.Api.Domain.Scheduling;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 
@@ -47,9 +47,9 @@ public static class BookAppointment
             }
 
             var date = DateOnly.FromDateTime(start);
-            if (date > clock.Today.AddDays(GetAvailableSlots.BookingHorizonDays))
+            if (date > clock.Today.AddDays(BookingPolicy.HorizonDays))
             {
-                throw new BusinessRuleException($"Appointments can be booked at most {GetAvailableSlots.BookingHorizonDays} days ahead.");
+                throw new BusinessRuleException($"Appointments can be booked at most {BookingPolicy.HorizonDays} days ahead.");
             }
 
             // Application-level check: the requested start must be one of the currently free slots.

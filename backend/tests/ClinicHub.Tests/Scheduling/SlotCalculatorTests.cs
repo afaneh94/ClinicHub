@@ -1,4 +1,4 @@
-using ClinicHub.Api.Features.Scheduling;
+using ClinicHub.Api.Domain.Scheduling;
 
 namespace ClinicHub.Tests.Scheduling;
 

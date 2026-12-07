@@ -1,11 +1,16 @@
 using ClinicHub.Api.Common.Time;
 using ClinicHub.Api.Data;
 using ClinicHub.Api.Domain;
+using ClinicHub.Api.Domain.Scheduling;
 using Microsoft.EntityFrameworkCore;
 
-namespace ClinicHub.Api.Features.Scheduling;
+namespace ClinicHub.Api.Common.Scheduling;
 
-/// <summary>Loads the inputs for <see cref="SlotCalculator"/> from the database for one doctor and date.</summary>
+/// <summary>
+/// Loads the inputs for <see cref="SlotCalculator"/> from the database for one doctor and date.
+/// Shared by the Doctors slice (listing free slots) and the Appointments slice (validating a booking),
+/// so it lives outside both slices.
+/// </summary>
 public sealed class SlotAvailabilityService(ClinicHubDbContext db, IClinicClock clock)
 {
     public async Task<IReadOnlyList<TimeSlot>> GetAvailableSlotsAsync(int doctorId, DateOnly date, CancellationToken ct)

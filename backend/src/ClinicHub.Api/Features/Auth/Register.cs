@@ -2,6 +2,7 @@ using ClinicHub.Api.Common.Auth;
 using ClinicHub.Api.Common.Errors;
 using ClinicHub.Api.Common.Handlers;
 using ClinicHub.Api.Common.Time;
+using ClinicHub.Api.Common.Validation;
 using ClinicHub.Api.Data;
 using ClinicHub.Api.Domain;
 using FluentValidation;
@@ -57,15 +58,4 @@ public static class Register
                 new UserDto(user.Id, user.Email, user.FullName, user.Role.ToString(), null));
         }
     }
-}
-
-public static class PasswordRules
-{
-    public static IRuleBuilderOptions<T, string> ApplyPasswordPolicy<T>(this IRuleBuilder<T, string> rule) =>
-        rule.NotEmpty()
-            .MinimumLength(8)
-            .MaximumLength(100)
-            .Matches("[A-Z]").WithMessage("Password must contain an uppercase letter.")
-            .Matches("[a-z]").WithMessage("Password must contain a lowercase letter.")
-            .Matches("[0-9]").WithMessage("Password must contain a digit.");
 }

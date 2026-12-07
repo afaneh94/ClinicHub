@@ -1,4 +1,5 @@
 using ClinicHub.Api.Common.Errors;
+using ClinicHub.Api.Common.Scheduling;
 using ClinicHub.Api.Domain;
 using ClinicHub.Api.Features.Appointments;
 using ClinicHub.Api.Features.Scheduling;

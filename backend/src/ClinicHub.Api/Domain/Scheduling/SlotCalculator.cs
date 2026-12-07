@@ -1,4 +1,4 @@
-namespace ClinicHub.Api.Features.Scheduling;
+namespace ClinicHub.Api.Domain.Scheduling;
 
 /// <summary>A recurring weekly working window of a doctor (clinic-local times).</summary>
 public sealed record AvailabilityWindow(DayOfWeek DayOfWeek, TimeOnly Start, TimeOnly End, int SlotMinutes);

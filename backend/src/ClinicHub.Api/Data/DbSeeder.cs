@@ -1,7 +1,7 @@
 using ClinicHub.Api.Common.Auth;
 using ClinicHub.Api.Common.Time;
 using ClinicHub.Api.Domain;
-using ClinicHub.Api.Features.Scheduling;
+using ClinicHub.Api.Domain.Scheduling;
 using Microsoft.EntityFrameworkCore;
 
 namespace ClinicHub.Api.Data;
