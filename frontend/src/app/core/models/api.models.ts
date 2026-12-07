@@ -25,6 +25,8 @@ export interface User {
 export interface AuthResponse {
   accessToken: string;
   expiresAtUtc: string;
+  refreshToken: string;
+  refreshTokenExpiresAtUtc: string;
   user: User;
 }
 
