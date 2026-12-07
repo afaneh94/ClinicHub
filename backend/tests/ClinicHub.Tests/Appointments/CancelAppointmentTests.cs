@@ -17,7 +17,7 @@ public sealed class CancelAppointmentTests : IDisposable
     public CancelAppointmentTests()
     {
         var options = Options.Create(new ClinicOptions { CancellationCutoffHours = 2 });
-        _handler = new CancelAppointment.Handler(_data.Db, _clock, options);
+        _handler = new CancelAppointment.Handler(_data.Db, _clock, options, TestMetrics.Create());
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using ClinicHub.Api.Common.Errors;
 using ClinicHub.Api.Common.Handlers;
+using ClinicHub.Api.Common.Observability;
 using ClinicHub.Api.Common.Scheduling;
 using ClinicHub.Api.Common.Time;
 using ClinicHub.Api.Data;
@@ -29,7 +30,7 @@ public static class BookAppointment
         }
     }
 
-    public sealed class Handler(ClinicHubDbContext db, SlotAvailabilityService slotService, IClinicClock clock) : IHandler
+    public sealed class Handler(ClinicHubDbContext db, SlotAvailabilityService slotService, IClinicClock clock, ClinicMetrics metrics) : IHandler
     {
         public async Task<AppointmentDto> HandleAsync(int patientId, Request request, CancellationToken ct)
         {
@@ -61,6 +62,11 @@ public static class BookAppointment
                     a.DoctorId == request.DoctorId &&
                     a.Status != AppointmentStatus.Cancelled &&
                     a.StartTime <= start && a.EndTime > start, ct);
+
+                if (taken)
+                {
+                    metrics.BookingConflict("application_check");
+                }
 
                 throw taken
                     ? new ConflictException("This slot has already been booked. Please choose another time.")
@@ -95,8 +101,11 @@ public static class BookAppointment
             catch (DbUpdateException ex) when (ex.IsUniqueConstraintViolation(AppointmentConfiguration.DoubleBookingIndexName))
             {
                 // A concurrent request won the race between our check and the insert.
+                metrics.BookingConflict("unique_index");
                 throw new ConflictException("This slot has just been booked by someone else. Please choose another time.");
             }
+
+            metrics.AppointmentBooked();
 
             return await db.Appointments
                 .AsNoTracking()

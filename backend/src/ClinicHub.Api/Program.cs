@@ -25,6 +25,7 @@ using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddClinicLogging();
+builder.AddClinicTelemetry();
 var services = builder.Services;
 var configuration = builder.Configuration;
 

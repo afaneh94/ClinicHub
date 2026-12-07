@@ -1,0 +1,44 @@
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
+
+namespace ClinicHub.Api.Common.Observability;
+
+/// <summary>
+/// Business metrics exported through OpenTelemetry (meter "ClinicHub"). Tags are deliberately
+/// low-cardinality (no user or doctor ids) so they are safe for any metrics backend.
+/// </summary>
+public sealed class ClinicMetrics
+{
+    public const string MeterName = "ClinicHub";
+
+    private readonly Counter<long> _booked;
+    private readonly Counter<long> _cancelled;
+    private readonly Counter<long> _bookingConflicts;
+
+    public ClinicMetrics(IMeterFactory meterFactory)
+    {
+        var meter = meterFactory.Create(MeterName);
+
+        _booked = meter.CreateCounter<long>("clinichub.appointments.booked", "{appointment}", "Appointments booked.");
+        _cancelled = meter.CreateCounter<long>("clinichub.appointments.cancelled", "{appointment}",
+            "Appointments cancelled, tagged with who cancelled (patient/admin).");
+        _bookingConflicts = meter.CreateCounter<long>("clinichub.booking.conflicts", "{conflict}",
+            "Booking attempts rejected because the slot was taken; 'detected_by' tells whether the application check or the unique index caught it.");
+    }
+
+    public void AppointmentBooked() => _booked.Add(1);
+
+    public void AppointmentCancelled(string cancelledBy) =>
+        _cancelled.Add(1, new KeyValuePair<string, object?>("cancelled_by", cancelledBy));
+
+    public void BookingConflict(string detectedBy) =>
+        _bookingConflicts.Add(1, new KeyValuePair<string, object?>("detected_by", detectedBy));
+}
+
+/// <summary>Activity source for custom spans (background jobs have no incoming request to hang off).</summary>
+public static class ClinicDiagnostics
+{
+    public const string ActivitySourceName = "ClinicHub";
+
+    public static readonly ActivitySource ActivitySource = new(ActivitySourceName);
+}

@@ -16,7 +16,7 @@ public sealed class BookAppointmentTests : IDisposable
 
     public BookAppointmentTests()
     {
-        _handler = new BookAppointment.Handler(_data.Db, new SlotAvailabilityService(_data.Db, _clock), _clock);
+        _handler = new BookAppointment.Handler(_data.Db, new SlotAvailabilityService(_data.Db, _clock), _clock, TestMetrics.Create());
     }
 
     private Task<AppointmentDto> Book(int patientId, DateTime start, Doctor? doctor = null) =>

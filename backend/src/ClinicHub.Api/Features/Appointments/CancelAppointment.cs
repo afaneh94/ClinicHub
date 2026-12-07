@@ -1,5 +1,6 @@
 using ClinicHub.Api.Common.Errors;
 using ClinicHub.Api.Common.Handlers;
+using ClinicHub.Api.Common.Observability;
 using ClinicHub.Api.Common.Time;
 using ClinicHub.Api.Data;
 using ClinicHub.Api.Domain;
@@ -9,7 +10,7 @@ namespace ClinicHub.Api.Features.Appointments;
 
 public static class CancelAppointment
 {
-    public sealed class Handler(ClinicHubDbContext db, IClinicClock clock, IOptions<ClinicOptions> options) : IHandler
+    public sealed class Handler(ClinicHubDbContext db, IClinicClock clock, IOptions<ClinicOptions> options, ClinicMetrics metrics) : IHandler
     {
         public async Task HandleAsync(int appointmentId, int userId, bool isAdmin, CancellationToken ct)
         {
@@ -27,6 +28,7 @@ public static class CancelAppointment
             appointment.Status = AppointmentStatus.Cancelled;
             appointment.CancelledAtUtc = clock.UtcNow;
             await db.SaveChangesAsync(ct);
+            metrics.AppointmentCancelled(isAdmin ? "admin" : "patient");
         }
     }
 }
