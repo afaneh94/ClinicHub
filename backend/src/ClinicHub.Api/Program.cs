@@ -5,6 +5,7 @@ using ClinicHub.Api.Common.Auth;
 using ClinicHub.Api.Common.Errors;
 using ClinicHub.Api.Common.Handlers;
 using ClinicHub.Api.Common.Http;
+using ClinicHub.Api.Common.Observability;
 using ClinicHub.Api.Common.OpenApi;
 using ClinicHub.Api.Common.Scheduling;
 using ClinicHub.Api.Common.Time;
@@ -23,6 +24,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddClinicLogging();
 var services = builder.Services;
 var configuration = builder.Configuration;
 
@@ -95,6 +97,8 @@ services.AddClinicApiVersioningAndSwagger();
 
 var app = builder.Build();
 
+app.UseCorrelationId();
+app.UseClinicRequestLogging();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
