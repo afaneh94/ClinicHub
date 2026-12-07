@@ -8,7 +8,7 @@ namespace ClinicHub.Api.Common.Health;
 /// <c>/health/live</c> fails, but only stops routing traffic when <c>/health/ready</c> fails
 /// (e.g. the database is briefly unreachable) - restarting would not fix a database outage.
 /// </summary>
-public static class HealthEndpoints
+public static class HealthCheckSetup
 {
     private const string ReadyTag = "ready";
 
