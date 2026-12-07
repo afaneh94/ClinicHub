@@ -60,5 +60,39 @@ public sealed class CancelAppointmentTests : IDisposable
         Assert.Equal(AppointmentStatus.Cancelled, appointment.Status);
     }
 
+    [Fact]
+    public async Task Cancelling_notifies_the_longest_waiting_patient_for_that_doctor_and_day()
+    {
+        var appointment = _data.AddAppointment(_data.Doctor, _data.Patient, At(Monday, 11));
+        var third = _data.AddUser("third@test.local", "Patient C");
+        var first = AddWaitlistEntry(_data.OtherPatient, createdAt: new DateTime(2026, 12, 1, 8, 0, 0));
+        var second = AddWaitlistEntry(third, createdAt: new DateTime(2026, 12, 2, 8, 0, 0));
+
+        await _handler.HandleAsync(appointment.Id, _data.Patient.Id, isAdmin: false, CancellationToken.None);
+
+        Assert.Equal(WaitlistStatus.Notified, first.Status);
+        Assert.Equal(WaitlistStatus.Waiting, second.Status);
+        Assert.Contains(_data.Db.OutboxMessages, m => m.Type == nameof(Api.Domain.Events.WaitlistSlotOpened));
+    }
+
+    [Fact]
+    public async Task Cancelling_without_anyone_waiting_enqueues_only_the_cancellation()
+    {
+        var appointment = _data.AddAppointment(_data.Doctor, _data.Patient, At(Monday, 11));
+
+        await _handler.HandleAsync(appointment.Id, _data.Patient.Id, isAdmin: false, CancellationToken.None);
+
+        var message = Assert.Single(_data.Db.OutboxMessages);
+        Assert.Equal(nameof(Api.Domain.Events.AppointmentCancelled), message.Type);
+    }
+
+    private WaitlistEntry AddWaitlistEntry(User patient, DateTime createdAt)
+    {
+        var entry = new WaitlistEntry { DoctorId = _data.Doctor.Id, PatientId = patient.Id, Date = Monday, CreatedAtUtc = createdAt };
+        _data.Db.WaitlistEntries.Add(entry);
+        _data.Db.SaveChanges();
+        return entry;
+    }
+
     public void Dispose() => _data.Dispose();
 }

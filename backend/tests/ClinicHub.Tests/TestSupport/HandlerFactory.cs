@@ -17,15 +17,17 @@ public static class HandlerFactory
         new(data.Db, SlotBooking(data, clock), clock, Audit(data, clock), Outbox(data, clock), TestMetrics.Create());
 
     public static CancelAppointment.Handler Cancel(TestData data, IClinicClock clock) =>
-        new(data.Db, clock, ClinicOptions, Audit(data, clock), Outbox(data, clock), TestMetrics.Create());
+        new(data.Db, clock, ClinicOptions, Audit(data, clock), Outbox(data, clock), Waitlist(data, clock), TestMetrics.Create());
 
     public static RescheduleAppointment.Handler Reschedule(TestData data, IClinicClock clock) =>
-        new(data.Db, SlotBooking(data, clock), clock, ClinicOptions, Audit(data, clock), Outbox(data, clock), TestMetrics.Create());
+        new(data.Db, SlotBooking(data, clock), clock, ClinicOptions, Audit(data, clock), Outbox(data, clock), Waitlist(data, clock), TestMetrics.Create());
 
     private static SlotBooking SlotBooking(TestData data, IClinicClock clock) =>
         new(data.Db, new SlotAvailabilityService(data.Db, clock), clock, TestMetrics.Create());
 
     private static AuditTrail Audit(TestData data, IClinicClock clock) => new(data.Db, clock, new HttpContextAccessor());
+
+    private static WaitlistPromotion Waitlist(TestData data, IClinicClock clock) => new(data.Db, Outbox(data, clock), clock);
 
     private static Outbox Outbox(TestData data, IClinicClock clock) => new(data.Db, clock, new HttpContextAccessor());
 }

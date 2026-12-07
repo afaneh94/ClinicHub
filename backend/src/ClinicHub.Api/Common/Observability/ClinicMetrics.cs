@@ -14,6 +14,7 @@ public sealed class ClinicMetrics
     private readonly Counter<long> _booked;
     private readonly Counter<long> _cancelled;
     private readonly Counter<long> _rescheduled;
+    private readonly Counter<long> _waitlistJoined;
     private readonly Counter<long> _bookingConflicts;
     private readonly Counter<long> _outboxProcessed;
     private readonly Counter<long> _outboxFailed;
@@ -27,6 +28,7 @@ public sealed class ClinicMetrics
         _cancelled = meter.CreateCounter<long>("clinichub.appointments.cancelled", "{appointment}",
             "Appointments cancelled, tagged with who cancelled (patient/admin).");
         _rescheduled = meter.CreateCounter<long>("clinichub.appointments.rescheduled", "{appointment}", "Appointments moved to another slot.");
+        _waitlistJoined = meter.CreateCounter<long>("clinichub.waitlist.joined", "{entry}", "Patients joining a waitlist.");
         _bookingConflicts = meter.CreateCounter<long>("clinichub.booking.conflicts", "{conflict}",
             "Booking attempts rejected because the slot was taken; 'detected_by' tells whether the application check or the unique index caught it.");
         _outboxProcessed = meter.CreateCounter<long>("clinichub.outbox.processed", "{message}", "Outbox messages dispatched successfully.");
@@ -41,6 +43,8 @@ public sealed class ClinicMetrics
         _cancelled.Add(1, new KeyValuePair<string, object?>("cancelled_by", cancelledBy));
 
     public void AppointmentRescheduled() => _rescheduled.Add(1);
+
+    public void WaitlistJoined() => _waitlistJoined.Add(1);
 
     public void BookingConflict(string detectedBy) =>
         _bookingConflicts.Add(1, new KeyValuePair<string, object?>("detected_by", detectedBy));

@@ -53,6 +53,14 @@ public sealed class TestData : IDisposable
         return appointment;
     }
 
+    public User AddUser(string email, string name)
+    {
+        var user = NewUser(email, name, UserRole.Patient);
+        Db.Users.Add(user);
+        Db.SaveChanges();
+        return user;
+    }
+
     public static DateTime At(DateOnly date, int hour, int minute = 0) => date.ToDateTime(new TimeOnly(hour, minute));
 
     private static Doctor NewDoctor(string email, string name, Specialty specialty) => new()

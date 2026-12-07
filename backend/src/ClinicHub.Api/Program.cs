@@ -23,6 +23,7 @@ using ClinicHub.Api.Features.Notifications;
 using ClinicHub.Api.Features.Reminders;
 using ClinicHub.Api.Features.Scheduling;
 using ClinicHub.Api.Features.Specialties;
+using ClinicHub.Api.Features.Waitlist;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 
@@ -47,6 +48,7 @@ services.AddValidatorsFromAssemblyContaining<Program>();
 services.AddFeatureHandlers(typeof(Program).Assembly);
 services.AddScoped<SlotAvailabilityService>();
 services.AddScoped<SlotBooking>();
+services.AddScoped<WaitlistPromotion>();
 services.AddScoped<DbSeeder>();
 services.AddScoped<SessionIssuer>();
 services.AddScoped<IAuditTrail, AuditTrail>();
@@ -116,7 +118,8 @@ app.MapVersionedApi()
     .MapAppointmentEndpoints()
     .MapDashboardEndpoints()
     .MapAuditEndpoints()
-    .MapNotificationEndpoints();
+    .MapNotificationEndpoints()
+    .MapWaitlistEndpoints();
 
 await InitializeDatabaseAsync(app);
 

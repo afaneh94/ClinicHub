@@ -13,7 +13,7 @@ namespace ClinicHub.Api.Features.Appointments;
 
 public static class CancelAppointment
 {
-    public sealed class Handler(ClinicHubDbContext db, IClinicClock clock, IOptions<ClinicOptions> options, IAuditTrail audit, IOutbox outbox, ClinicMetrics metrics) : IHandler
+    public sealed class Handler(ClinicHubDbContext db, IClinicClock clock, IOptions<ClinicOptions> options, IAuditTrail audit, IOutbox outbox, WaitlistPromotion waitlist, ClinicMetrics metrics) : IHandler
     {
         public async Task HandleAsync(int appointmentId, int userId, bool isAdmin, CancellationToken ct)
         {
@@ -33,6 +33,7 @@ public static class CancelAppointment
             audit.Record(AuditActions.AppointmentCancelled, nameof(Appointment), appointment.Id,
                 isAdmin ? "Cancelled by admin" : "Cancelled by patient");
             outbox.Enqueue(new AppointmentCancelled(appointment.Id, isAdmin));
+            await waitlist.NotifyNextInLineAsync(appointment, ct);
             await db.SaveChangesAsync(ct);
             metrics.AppointmentCancelled(isAdmin ? "admin" : "patient");
         }

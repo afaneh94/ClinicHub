@@ -35,6 +35,7 @@ public static class RescheduleAppointment
         IOptions<ClinicOptions> options,
         IAuditTrail audit,
         IOutbox outbox,
+        WaitlistPromotion waitlist,
         ClinicMetrics metrics) : IHandler
     {
         public async Task<AppointmentDto> HandleAsync(int appointmentId, int patientId, Request request, CancellationToken ct)
@@ -67,6 +68,7 @@ public static class RescheduleAppointment
                 RescheduledFromAppointmentId = current.Id
             };
             db.Appointments.Add(replacement);
+            await waitlist.NotifyNextInLineAsync(current, ct);
 
             await booking.SaveAsync(replacement, () =>
             {

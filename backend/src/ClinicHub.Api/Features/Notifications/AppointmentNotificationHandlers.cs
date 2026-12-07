@@ -89,3 +89,23 @@ public sealed class AppointmentRescheduledHandler(ClinicHubDbContext db, INotifi
             $"Your appointment with {current.DoctorName} has moved from {previous.When} to {current.When}.", ct);
     }
 }
+
+public sealed class WaitlistSlotOpenedHandler(ClinicHubDbContext db, INotificationSender sender)
+    : OutboxMessageHandler<WaitlistSlotOpened>
+{
+    protected override async Task HandleAsync(OutboxEnvelope envelope, WaitlistSlotOpened domainEvent, CancellationToken ct)
+    {
+        var entry = await db.WaitlistEntries.AsNoTracking()
+            .Where(w => w.Id == domainEvent.WaitlistEntryId)
+            .Select(w => new { w.PatientId, DoctorName = w.Doctor.User.FullName })
+            .FirstOrDefaultAsync(ct);
+        if (entry is null)
+        {
+            return;
+        }
+
+        var when = domainEvent.FreedSlotStart.ToString("ddd d MMM yyyy 'at' HH:mm", CultureInfo.InvariantCulture);
+        await sender.SendAsync(envelope, entry.PatientId, "waitlist", "A slot just opened up",
+            $"A slot with {entry.DoctorName} on {when} has just become available. Book it soon - it is not reserved for you.", ct);
+    }
+}
