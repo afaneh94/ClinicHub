@@ -13,7 +13,7 @@ RUN dotnet restore backend/src/ClinicHub.Api/ClinicHub.Api.csproj
 COPY backend/src/ backend/src/
 RUN dotnet publish backend/src/ClinicHub.Api/ClinicHub.Api.csproj -c Release -o /app/publish --no-restore -p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 COPY --from=build /app/publish .
 
