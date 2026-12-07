@@ -54,3 +54,21 @@ public sealed class AppointmentCancelledHandler(ClinicHubDbContext db, INotifica
         await sender.SendAsync(envelope, appointment.PatientId, "cancellation", "Appointment cancelled", message, ct);
     }
 }
+
+public sealed class AppointmentReminderDueHandler(ClinicHubDbContext db, INotificationSender sender)
+    : OutboxMessageHandler<AppointmentReminderDue>
+{
+    protected override async Task HandleAsync(OutboxEnvelope envelope, AppointmentReminderDue domainEvent, CancellationToken ct)
+    {
+        var appointment = await db.FindAsync(domainEvent.AppointmentId, ct);
+
+        // Cancelled or rescheduled since the reminder was enqueued: nothing to remind about.
+        if (appointment is not { Status: Domain.AppointmentStatus.Scheduled })
+        {
+            return;
+        }
+
+        await sender.SendAsync(envelope, appointment.PatientId, "reminder", "Appointment reminder",
+            $"Reminder: you have an appointment with {appointment.DoctorName} on {appointment.When}.", ct);
+    }
+}

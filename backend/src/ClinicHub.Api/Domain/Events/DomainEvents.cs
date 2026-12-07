@@ -11,3 +11,5 @@ public sealed record AppointmentBooked(int AppointmentId) : IDomainEvent;
 
 public sealed record AppointmentCancelled(int AppointmentId, bool CancelledByAdmin) : IDomainEvent;
 
+
+public sealed record AppointmentReminderDue(int AppointmentId) : IDomainEvent;

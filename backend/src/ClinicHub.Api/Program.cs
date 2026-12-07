@@ -20,6 +20,7 @@ using ClinicHub.Api.Features.Auth;
 using ClinicHub.Api.Features.Dashboard;
 using ClinicHub.Api.Features.Doctors;
 using ClinicHub.Api.Features.Notifications;
+using ClinicHub.Api.Features.Reminders;
 using ClinicHub.Api.Features.Scheduling;
 using ClinicHub.Api.Features.Specialties;
 using FluentValidation;
@@ -51,6 +52,7 @@ services.AddScoped<IAuditTrail, AuditTrail>();
 services.AddHttpContextAccessor();
 services.AddClinicOutbox(configuration, typeof(Program).Assembly);
 services.AddScoped<INotificationSender, SimulatedNotificationSender>();
+services.AddAppointmentReminders(configuration);
 
 services.AddExceptionHandler<GlobalExceptionHandler>();
 services.AddClinicProblemDetails();
