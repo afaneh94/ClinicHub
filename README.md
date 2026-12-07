@@ -1,437 +1,377 @@
 # ClinicHub
 
+[![CI](https://github.com/afaneh94/ClinicHub/actions/workflows/ci.yml/badge.svg)](https://github.com/afaneh94/ClinicHub/actions/workflows/ci.yml)
+
 **A full-stack clinic appointment booking system** built with ASP.NET Core 9 Minimal APIs (vertical slices), Angular 19 + Angular Material, and SQL Server (EF Core for writes, Dapper for reporting).
 
-Patients find a doctor by specialty and book a free slot; doctors manage their weekly hours, time off and daily agenda; admins manage the clinic and watch the numbers.
+Patients find a doctor by specialty, book or reschedule a free slot, and join a waitlist when a day is full; doctors manage their weekly hours, time off and daily agenda; admins manage the clinic, watch the numbers and review an audit trail. Notifications and reminders are delivered asynchronously through a transactional outbox.
 
 ![.NET 9](https://img.shields.io/badge/.NET-9.0-512BD4?logo=dotnet)
-![ASP.NET Core](https://img.shields.io/badge/ASP.NET%20Core-Minimal%20APIs-512BD4)
 ![EF Core 9](https://img.shields.io/badge/EF%20Core-9-512BD4)
-![Dapper](https://img.shields.io/badge/Dapper-reporting-6E4C13)
 ![SQL Server](https://img.shields.io/badge/SQL%20Server-2022%20%2F%20LocalDB-CC2927?logo=microsoftsqlserver)
 ![Angular 19](https://img.shields.io/badge/Angular-19-DD0031?logo=angular)
-![Angular Material](https://img.shields.io/badge/Angular%20Material-19-3F51B5)
-![xUnit](https://img.shields.io/badge/tests-xUnit-5E2B97)
+![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-traces%20%2B%20metrics-425CC7?logo=opentelemetry)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
 | Patient booking | Admin dashboard |
 |---|---|
 | ![Booking flow](docs/screenshots/patient-booking.png) | ![Dashboard](docs/screenshots/admin-dashboard.png) |
-| **Doctor agenda** | **Doctor schedule** |
-| ![Agenda](docs/screenshots/doctor-agenda.png) | ![Schedule](docs/screenshots/doctor-schedule.png) |
+| **Doctor agenda** | **Audit log** |
+| ![Agenda](docs/screenshots/doctor-agenda.png) | ![Audit log](docs/screenshots/admin-audit-log.png) |
+| **Notifications (via the outbox)** | **Waitlist** |
+| ![Notifications](docs/screenshots/patient-notifications.png) | ![Waitlist](docs/screenshots/patient-waitlist.png) |
 
-> All names and data in this project are fictional demo data.
+> All names, appointments and visit notes in this project are fictional demo data. ClinicHub is a portfolio project, not a certified medical system.
 
 ---
 
 ## Contents
 
+- [Engineering highlights](#engineering-highlights)
 - [Features](#features)
-- [Tech stack](#tech-stack)
 - [Architecture](#architecture)
-- [Data model](#data-model)
+- [Design decisions & trade-offs](#design-decisions--trade-offs)
+- [Testing strategy](#testing-strategy)
+- [Observability](#observability)
+- [Security & privacy](#security--privacy)
 - [API](#api)
 - [Running locally](#running-locally)
-- [Demo accounts](#demo-accounts)
+- [Configuration](#configuration)
 - [Project structure](#project-structure)
-- [Design decisions](#design-decisions)
-- [Testing](#testing)
-- [Configuration and secrets](#configuration-and-secrets)
-- [Possible next steps](#possible-next-steps)
+- [What I'd do next for production](#what-id-do-next-for-production)
+
+## Engineering highlights
+
+- **Correct under concurrency** – double booking is prevented by an application check *and* a filtered unique index; an integration test fires 12 parallel requests at real SQL Server and asserts exactly one `201`. Refresh-token rotation claims the token with a conditional `UPDATE`, so two concurrent refreshes cannot both succeed.
+- **Transactional outbox** – booking/cancel/reschedule events, 24-hour reminders and waitlist offers are written in the same transaction as the business change and dispatched by a background worker that claims batches with `UPDLOCK, READPAST` leases, retries with exponential backoff and parks poison messages. Handlers are idempotent.
+- **Security** – 15-minute JWTs plus rotating refresh tokens with reuse detection (hash-only storage, family revocation), rate-limited auth endpoints, security headers/CSP, options validated at startup (the API refuses to start without a signing key), and an append-only audit log including every time visit notes are viewed.
+- **Observability** – Serilog structured logs (JSON outside Development), correlation IDs end to end (nginx → API → outbox messages → audit entries), OpenTelemetry traces and metrics with custom business counters, liveness/readiness probes.
+- **Tested at the right level** – 52 unit tests, 15 architecture tests (NetArchTest enforces slice boundaries), 58 integration tests against real SQL Server with a fake clock and Respawn, 37 Angular unit tests, and a Playwright end-to-end journey.
+- **Build hygiene** – .NET analyzers in `Recommended` mode with warnings as errors, Central Package Management, strict TypeScript and ESLint (angular-eslint, typescript-eslint strict, template accessibility rules), GitHub Actions CI with a SQL Server service container, CodeQL and Dependabot.
+- **Containerised** – multi-stage, non-root images for the API and the nginx-served SPA, and a compose stack wired with health-check-based startup ordering.
+- **Documented decisions** – seven [architecture decision records](docs/adr/README.md).
 
 ## Features
 
 **Patients**
-- Self-registration and JWT login.
-- Booking flow: specialty → doctor → date picker → free slot chips → confirm (with optional reason).
-- Slots are computed server-side from the doctor's weekly availability minus booked appointments, blocked dates and anything already in the past.
-- Upcoming and past appointments; cancel online up to **2 hours** before the start time.
+- Self-registration; sign-in with transparent token refresh.
+- Booking flow: specialty → doctor → date → free slot → confirm (optional reason). Slots are computed server-side from weekly availability minus bookings, time off and the past.
+- **Reschedule** to another free slot with the same doctor (atomic: new booking and cancellation in one transaction).
+- **Waitlist** for fully booked days: when a slot is released, the longest-waiting patient is notified.
+- Upcoming and past appointments; cancel online up to **2 hours** before the start.
+- In-app notifications (confirmation, reschedule, cancellation, 24-hour reminder, waitlist offer) in a toolbar bell.
 
 **Doctors**
-- Weekly availability: any number of windows per day (day of week, start/end time, slot length in minutes), validated for overlaps.
-- Time off / blocked date ranges (the response tells the doctor how many existing bookings fall inside the new block).
-- Daily agenda with day navigation; mark visits **Completed** or **No-show** and add visit notes.
+- Weekly availability windows (day, start/end, slot length) validated for overlaps; time off with a count of affected bookings.
+- Daily agenda; record **Completed** / **No-show** with visit notes.
 
 **Admins**
-- Dashboard: appointments per day by status (stacked chart with tooltip and table view), no-show rate, busiest doctors, upcoming load.
-- Manage specialties and doctors (creating a doctor creates their login account).
-- All appointments with date / doctor / status filters and server-side paging; cancel on behalf of patients.
-
-**Cross-cutting**
-- Role-based authorization on every endpoint (`Admin`, `Doctor`, `Patient`), Angular route guards per role area, role-specific navigation.
-- Double-booking prevention at two levels (application check + filtered unique index → HTTP 409).
-- Consistent RFC 7807 `ProblemDetails` errors, FluentValidation, Swagger with JWT support, `/health` with a database check.
-
-## Tech stack
-
-| Layer | Technology |
-|-------|------------|
-| API | ASP.NET Core 9 Minimal APIs (`MapGroup`), vertical-slice feature folders, plain handler classes (no mediator) |
-| Validation | FluentValidation via a generic endpoint filter |
-| Data (writes) | EF Core 9 + SQL Server, migrations, check constraints, filtered unique index |
-| Data (reads/reports) | Dapper with hand-written SQL (`QueryMultiple`) |
-| Auth | JWT bearer tokens, PBKDF2 password hashing (ASP.NET Core Identity's `PasswordHasher`) |
-| Errors | `IExceptionHandler` → `ProblemDetails` |
-| Docs / ops | Swashbuckle (Swagger UI with bearer auth), health checks, Docker Compose |
-| Frontend | Angular 19 standalone components, signals, `rxResource`, functional interceptors/guards, lazy-loaded role areas |
-| UI | Angular Material 19 (M3 theme): stepper, datepicker, chips, tables, paginator, dialogs |
-| Tests | xUnit, EF Core InMemory provider for handler tests |
-| SQL | T-SQL view, inline TVF, stored procedure, CTEs, window functions |
+- Dashboard (Dapper): appointments per day by status, no-show rate, busiest doctors, upcoming load.
+- Manage specialties and doctors; browse all appointments with filters and paging; cancel on a patient's behalf.
+- **Audit log** with action filter and paging: bookings, cancellations, reschedules, outcomes, visit-note views and refresh-token reuse.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
     subgraph Browser
-        A["Angular 19 SPA<br/>Material UI, signals"]
+        SPA["Angular 19 SPA<br/>signals · rxResource<br/>refresh-on-401 interceptor"]
+    end
+
+    subgraph Edge["web container (nginx, non-root)"]
+        NG["Static SPA + /api proxy<br/>CSP · correlation ID"]
     end
 
     subgraph API["ClinicHub.Api (ASP.NET Core 9)"]
         direction TB
-        MW["Middleware<br/>ExceptionHandler → ProblemDetails<br/>CORS · JWT auth · Authorization"]
-        subgraph Features["Features (vertical slices)"]
-            F1[Auth]
-            F2[Specialties]
-            F3[Doctors + Slots]
-            F4[Scheduling]
-            F5[Appointments]
-            F6[Dashboard]
+        MW["Pipeline: forwarded headers → correlation ID → request logging →<br/>security headers → ProblemDetails → CORS → rate limiter → JWT auth"]
+        subgraph Features["Features (vertical slices, /api/v1)"]
+            direction LR
+            AUTH[Auth]
+            DOC[Doctors · Specialties · Scheduling]
+            APPT[Appointments]
+            WL[Waitlist]
+            NOTIF[Notifications]
+            AUD[Audit]
+            DASH[Dashboard]
         end
-        SC["SlotCalculator<br/>(pure, unit-tested)"]
+        DOM["Domain<br/>SlotCalculator · BookingPolicy · events"]
+        OUTBOX["IOutbox + IAuditTrail<br/>(staged on the DbContext)"]
+        subgraph Workers["Background services"]
+            DISP["OutboxProcessor<br/>claim · dispatch · retry · park"]
+            REM["ReminderJob<br/>24h reminders, deduplicated"]
+        end
         EF["EF Core DbContext"]
-        DP["Dapper<br/>IDbConnectionFactory"]
+        DP["Dapper"]
     end
 
-    DB[("SQL Server<br/>ClinicHubDb")]
+    DB[("SQL Server<br/>business tables · AuditLog<br/>OutboxMessages · Notifications")]
+    OTEL["OTLP collector<br/>(optional)"]
 
-    A -- "HTTPS + Bearer JWT<br/>/api/*" --> MW --> Features
-    F3 --> SC
-    F5 --> SC
-    F1 & F2 & F3 & F4 & F5 --> EF --> DB
-    F6 --> DP --> DB
+    SPA -- "Bearer JWT" --> NG --> MW --> Features
+    APPT & WL --> OUTBOX
+    AUTH & DOC & APPT & WL & NOTIF & AUD --> EF --> DB
+    OUTBOX --> EF
+    DOC & APPT --> DOM
+    DASH --> DP --> DB
+    REM -- "enqueue" --> EF
+    DISP -- "claim (UPDLOCK, READPAST)" --> DB
+    DISP -- "handlers" --> NOTIF
+    API -. "traces + metrics" .-> OTEL
 ```
 
-Each feature folder owns everything for its use cases: the endpoint mapping (`XxxEndpoints.cs`) and one file per use case containing the request/response records, the validator and the handler:
+Each feature folder owns its use cases: one file per use case with request/response records, validator and a sealed `Handler`, plus an `XxxEndpoints.cs` route group. Handlers are registered by reflection and injected straight into Minimal API endpoints – no mediator. Cross-cutting code lives in `Common/`, entities and pure logic in `Domain/`, persistence in `Data/`. Slices never reference each other; they communicate through domain events in the outbox (e.g. `Appointments` publishes `AppointmentCancelled`, `Notifications` handles it). The architecture tests fail the build if that rule is broken.
 
 ```csharp
 public static class BookAppointment
 {
     public sealed record Request(int DoctorId, DateTime StartTime, string? Reason);
     public sealed class Validator : AbstractValidator<Request> { ... }
-    public sealed class Handler(ClinicHubDbContext db, SlotAvailabilityService slots, IClinicClock clock) : IHandler
+    public sealed class Handler(ClinicHubDbContext db, SlotBooking booking, IOutbox outbox, IAuditTrail audit, ...) : IHandler
     {
         public async Task<AppointmentDto> HandleAsync(int patientId, Request request, CancellationToken ct) { ... }
     }
 }
 ```
 
-Handlers implementing the `IHandler` marker are discovered by reflection and registered as scoped services; endpoints inject them directly. Shared infrastructure (auth, errors, clock, validation filter) lives in `Common/`, the EF model in `Domain/` and `Data/`.
-
-## Data model
+### Data model
 
 ```mermaid
 erDiagram
-    Users ||--o| Doctors : "has profile (Doctor role)"
+    Users ||--o| Doctors : "has profile"
     Specialties ||--o{ Doctors : groups
-    Doctors ||--o{ DoctorAvailability : "works"
-    Doctors ||--o{ DoctorTimeOff : "blocks"
-    Doctors ||--o{ Appointments : "sees"
-    Users ||--o{ Appointments : "books (Patient role)"
+    Doctors ||--o{ DoctorAvailability : works
+    Doctors ||--o{ DoctorTimeOff : blocks
+    Doctors ||--o{ Appointments : sees
+    Users ||--o{ Appointments : books
+    Appointments |o--o| Appointments : "rescheduled from"
+    Users ||--o{ WaitlistEntries : waits
+    Doctors ||--o{ WaitlistEntries : "for"
+    Users ||--o{ RefreshTokens : "signs in"
+    Users ||--o{ Notifications : receives
+    OutboxMessages ||--o{ Notifications : "produces (idempotent)"
 
-    Users {
-        int Id PK
-        nvarchar Email UK
-        nvarchar PasswordHash
-        nvarchar FullName
-        nvarchar PhoneNumber
-        nvarchar Role "Admin | Doctor | Patient"
-        datetime2 CreatedAtUtc
-    }
-    Specialties {
-        int Id PK
-        nvarchar Name UK
-        nvarchar Description
-    }
-    Doctors {
-        int Id PK
-        int UserId FK, UK
-        int SpecialtyId FK
-        nvarchar Bio
-        bit IsActive
-    }
-    DoctorAvailability {
-        int Id PK
-        int DoctorId FK
-        tinyint DayOfWeek "0 = Sunday"
-        time StartTime
-        time EndTime
-        int SlotMinutes "5..240"
-    }
-    DoctorTimeOff {
-        int Id PK
-        int DoctorId FK
-        date StartDate
-        date EndDate
-        nvarchar Reason
-    }
     Appointments {
         int Id PK
         int DoctorId FK
         int PatientId FK
         datetime2 StartTime "clinic-local"
-        datetime2 EndTime "clinic-local"
         nvarchar Status "Scheduled | Completed | Cancelled | NoShow"
-        nvarchar Reason
-        nvarchar VisitNotes
-        datetime2 CreatedAtUtc
-        datetime2 CancelledAtUtc
+        int RescheduledFromAppointmentId FK
+    }
+    WaitlistEntries {
+        int Id PK
+        date Date
+        nvarchar Status "Waiting | Notified | Removed"
+    }
+    RefreshTokens {
+        bigint Id PK
+        varchar TokenHash UK "SHA-256"
+        uniqueidentifier FamilyId
+        nvarchar RevocationReason
+    }
+    OutboxMessages {
+        bigint Id PK
+        nvarchar Type
+        nvarchar DeduplicationKey UK
+        int Attempts
+        datetime2 LockedUntilUtc
+        datetime2 ProcessedAtUtc
+    }
+    AuditLog {
+        bigint Id PK
+        nvarchar Action
+        nvarchar EntityType
+        nvarchar CorrelationId
     }
 ```
 
-`Appointments` has the filtered unique index `UX_Appointments_Doctor_StartTime_Active` on `(DoctorId, StartTime) WHERE Status <> 'Cancelled'`. See [database/README.md](database/README.md) for constraints and the reporting objects.
+Key constraints: `UX_Appointments_Doctor_StartTime_Active` (filtered unique index against double booking), filtered unique indexes for one *waiting* waitlist entry per patient/doctor/day, reminder deduplication keys and notification idempotency. Details in [database/README.md](database/README.md).
+
+## Design decisions & trade-offs
+
+Each decision has an ADR with context, consequences and the alternatives that were rejected:
+
+| Decision | Trade-off accepted | ADR |
+|----------|-------------------|-----|
+| Vertical slices, no mediator, boundaries enforced by tests | Some duplication between slices in exchange for independent, single-file use cases | [0001](docs/adr/0001-vertical-slices.md) |
+| EF Core for writes, Dapper for the dashboard | Two data-access styles; Dapper SQL is covered by integration tests instead of the compiler | [0002](docs/adr/0002-ef-core-for-writes-dapper-for-reports.md) |
+| Appointment times stored as clinic-local wall-clock time | Simple and DST-proof for one clinic; multi-site would need a per-location time zone | [0003](docs/adr/0003-clinic-local-time.md) |
+| Double booking: application check + filtered unique index | One extra index; partial overlaps (only possible after slot-length changes) rely on the application check | [0004](docs/adr/0004-double-booking-prevention.md) |
+| Transactional outbox polled from SQL Server | Notifications are eventually consistent (seconds); the database doubles as a queue, fine at clinic scale | [0005](docs/adr/0005-outbox-and-reminders.md) |
+| Short-lived JWT + rotating refresh tokens with reuse detection | Tokens live in `localStorage` (XSS exposure, mitigated by CSP); an httpOnly-cookie BFF is the stronger option | [0006](docs/adr/0006-refresh-tokens.md) |
+| Integration tests on real SQL Server (LocalDB / service container) | Slower than InMemory and Windows-only by default; proves index, locking and SQL behaviour that fakes cannot | [0007](docs/adr/0007-integration-tests-on-real-sql-server.md) |
+
+A few smaller choices worth calling out:
+
+- **Transaction replay guard** – SQL Server's retrying execution strategy replays the whole delegate after a transient failure. For use cases with several `SaveChanges` calls the change tracker would already contain the failed attempt, so `InTransactionAsync` refuses to replay and returns `503` instead (the transaction was rolled back, the client can retry safely).
+- **Slot calculation is a pure function** (`Domain/Scheduling/SlotCalculator`): windows split into slots, minus time off, overlapping bookings and the past. It has no dependencies, so its edge cases are unit-tested exhaustively.
+- **Errors** are typed exceptions mapped to RFC 7807 `ProblemDetails` with `traceId` and `instance`; validation runs in an endpoint filter (FluentValidation).
+- **One clock** – `IClinicClock` wraps an injected `TimeProvider`; JWT lifetime validation uses the same `TimeProvider`, so integration tests can move time and watch tokens expire.
+
+## Testing strategy
+
+| Layer | Project | Count | What it proves | How to run |
+|-------|---------|-------|----------------|------------|
+| Unit | `backend/tests/ClinicHub.Tests` | 52 | Slot calculation edge cases, cancellation/outcome rules, booking/cancel/reschedule handlers (InMemory provider), validators, audit and outbox staging | `dotnet test backend/tests/ClinicHub.Tests` |
+| Architecture | `backend/tests/ClinicHub.ArchitectureTests` | 15 | No cross-slice references; `Domain` free of EF/ASP.NET/Dapper; `Common`/`Data` independent of `Features`; handler conventions; Dapper only in the dashboard | `dotnet test backend/tests/ClinicHub.ArchitectureTests` |
+| Integration | `backend/tests/ClinicHub.IntegrationTests` | 58 | Real HTTP pipeline + real SQL Server: auth and refresh rotation/reuse, role authorization, slots, booking incl. **12 concurrent requests → exactly one 201**, cancel cut-offs, outcomes, reschedule + waitlist promotion, outbox retry/parking/concurrent dispatchers, reminder deduplication, Dapper dashboard, audit log, health, versioning, ProblemDetails, correlation IDs, security headers | `dotnet test backend/tests/ClinicHub.IntegrationTests` |
+| Frontend unit | `frontend/src/**/*.spec.ts` (Karma + Jasmine) | 37 | Auth service (single in-flight refresh), interceptor (refresh once, replay queued requests, sign-out on rejected refresh), guards, API client, booking stepper (slots, 409 conflict, waitlist), notifications bell, login form | `cd frontend && npm test -- --watch=false --browsers=ChromeHeadless` |
+| End-to-end | `frontend/e2e` (Playwright) | 1 journey | A new patient registers, books the first free slot, reschedules it and cancels it in a real browser against the real stack | see [frontend/README.md](frontend/README.md#tests) |
+
+Integration tests use `WebApplicationFactory` against the server in `TEST_SQL_CONNECTION` (default `(localdb)\MSSQLLocalDB`). Each run creates a uniquely named database, migrates it, resets data between tests with Respawn and drops it at the end. Background workers are disabled and tests drive the outbox dispatcher and reminder scheduler with a settable fake `TimeProvider`, which makes asynchronous behaviour deterministic. CI runs the same tests against a `mcr.microsoft.com/mssql/server:2022-latest` service container.
+
+```bash
+cd backend && dotnet test                                    # unit + architecture + integration (LocalDB)
+TEST_SQL_CONNECTION="Server=localhost,1433;User Id=sa;Password=...;TrustServerCertificate=True" dotnet test   # any SQL Server
+cd frontend && npm run lint && npm run test:ci && npm run build
+```
+
+## Observability
+
+- **Logs** – Serilog. Human-readable console output in Development, compact JSON elsewhere (or with `Logging:Json=true`). One summary line per request (`UseSerilogRequestLogging`) enriched with the correlation ID; unexpected exceptions are logged once, with stack trace, by the global exception handler; expected failures (404, 409, 422) at Information level. Notification logs contain ids only, never message content or visit notes.
+- **Correlation IDs** – `X-Correlation-ID` is accepted (validated: ≤ 64 safe characters) or generated from the trace id, echoed on every response, pushed into the log scope, stored on outbox messages and audit entries, and restored when the outbox dispatches the message – so one booking can be followed from the HTTP request to the notification it produced. nginx forwards the caller's ID or creates one.
+- **Traces and metrics** – OpenTelemetry with ASP.NET Core, HttpClient and SqlClient instrumentation plus a `ClinicHub` activity source (outbox dispatch spans). Business metrics on the `ClinicHub` meter: `clinichub.appointments.booked`, `.cancelled{cancelled_by}`, `.rescheduled`, `clinichub.waitlist.joined`, `clinichub.booking.conflicts{detected_by}`, `clinichub.outbox.processed{type}`, `clinichub.outbox.failed{type,parked}`, `clinichub.notifications.sent{kind}`. The OTLP exporter is enabled only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, so local runs have no collector dependency.
+- **Health** – `/health/live` (process is up, no dependencies) and `/health/ready` (database reachable). Docker health checks and compose `depends_on` use readiness.
+
+## Security & privacy
+
+ClinicHub handles (fictional) patient data, so it is built as if it were real:
+
+- **Authentication** – JWT access tokens valid 15 minutes; opaque refresh tokens valid 7 days, stored only as SHA-256 hashes, rotated on every use, with reuse detection that revokes the whole session family and writes an audit entry. Logout revokes the family. See [ADR 0006](docs/adr/0006-refresh-tokens.md).
+- **Authorization** – role policies on every non-public endpoint (only specialty and doctor listings are anonymous); patients can only see and change their own appointments, waitlist entries and notifications (other patients' records return 404 to avoid leaking existence). The admin appointment list omits visit notes; doctors' reads of notes are audited.
+- **Audit trail** – append-only `AuditLog` for bookings, cancellations, reschedules, outcomes, **visit-note views** (who opened which record) and token reuse, with correlation IDs; admin-only, paginated.
+- **Abuse protection** – fixed-window rate limiting per client IP on register/login/refresh (429 + `Retry-After`); forwarded headers are trusted only from configured proxy networks so clients cannot spoof their IP.
+- **Headers** – `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, COOP/CORP, a restrictive CSP and `Cache-Control: no-store` on API responses; HSTS outside Development; no `Server` header. nginx adds a CSP for the SPA.
+- **Configuration** – options are validated at startup (`ValidateOnStart`); outside Development the API refuses to start without a real signing key. No secrets are committed: `appsettings.json` has an empty key, Development uses an obvious placeholder, compose reads `JWT_SIGNING_KEY` / `MSSQL_SA_PASSWORD` from the environment.
+- **Containers** run as non-root users.
+
+This is a demo: it has not been through a security review, penetration test or any regulatory assessment, and it must not be used with real medical data.
 
 ## API
 
-Base URL `http://localhost:5103`. Interactive docs: **http://localhost:5103/swagger** (click *Authorize* and paste the `accessToken` from `/api/auth/login`).
+All business endpoints are versioned under **`/api/v1`** (URL segment versioning with Asp.Versioning; responses carry `api-supported-versions`). Interactive docs in Development: **http://localhost:5103/swagger** (click *Authorize* and paste an `accessToken`).
 
 | Method | Route | Role | Description |
 |--------|-------|------|-------------|
-| `POST` | `/api/auth/register` | anonymous | Register a patient account, returns a JWT |
-| `POST` | `/api/auth/login` | anonymous | Log in, returns a JWT + user info |
-| `GET` | `/api/auth/me` | any signed-in | Current user |
-| `GET` | `/api/specialties` | anonymous | List specialties with active doctor counts |
-| `POST` | `/api/specialties` | Admin | Create specialty |
-| `PUT` | `/api/specialties/{id}` | Admin | Update specialty |
-| `DELETE` | `/api/specialties/{id}` | Admin | Delete specialty (409 if doctors assigned) |
-| `GET` | `/api/doctors?specialtyId=&includeInactive=` | anonymous | List doctors |
-| `GET` | `/api/doctors/{id}` | anonymous | Doctor details |
-| `GET` | `/api/doctors/{id}/slots?date=yyyy-MM-dd` | any signed-in | Free slots for a date |
-| `POST` | `/api/doctors` | Admin | Create doctor (user account + profile) |
-| `PUT` | `/api/doctors/{id}` | Admin | Update doctor / activate / deactivate |
-| `GET` | `/api/schedule/availability` | Doctor | My weekly availability |
-| `PUT` | `/api/schedule/availability` | Doctor | Replace my weekly availability |
-| `GET` | `/api/schedule/time-off` | Doctor | My current and upcoming time off |
-| `POST` | `/api/schedule/time-off` | Doctor | Block a date range |
-| `DELETE` | `/api/schedule/time-off/{id}` | Doctor | Remove a block |
-| `POST` | `/api/appointments` | Patient | Book (201, **409** if taken, 422 if not a valid slot) |
-| `GET` | `/api/appointments/mine?scope=Upcoming\|Past` | Patient | My appointments |
-| `POST` | `/api/appointments/{id}/cancel` | Patient, Admin | Cancel (patients: > 2 h before start) |
-| `GET` | `/api/appointments/agenda?date=` | Doctor | My agenda for a day |
-| `PATCH` | `/api/appointments/{id}/outcome` | Doctor | Mark Completed / NoShow + visit notes |
-| `GET` | `/api/appointments?from=&to=&doctorId=&status=&page=&pageSize=` | Admin | All appointments, filtered and paged |
-| `GET` | `/api/dashboard/stats?from=&to=` | Admin | Dashboard statistics (Dapper) |
-| `GET` | `/health` | anonymous | Health report incl. database check |
+| `POST` | `/api/v1/auth/register` | anonymous, rate limited | Register a patient; returns access + refresh token |
+| `POST` | `/api/v1/auth/login` | anonymous, rate limited | Sign in; returns access + refresh token |
+| `POST` | `/api/v1/auth/refresh` | anonymous, rate limited | Rotate the refresh token (reuse revokes the session) |
+| `POST` | `/api/v1/auth/logout` | anonymous | Revoke the session's refresh tokens |
+| `GET` | `/api/v1/auth/me` | signed in | Current user |
+| `GET` | `/api/v1/specialties` | anonymous | Specialties with active doctor counts |
+| `POST` `PUT` `DELETE` | `/api/v1/specialties[/{id}]` | Admin | Manage specialties |
+| `GET` | `/api/v1/doctors?specialtyId=&includeInactive=` | anonymous | List doctors |
+| `GET` | `/api/v1/doctors/{id}` | anonymous | Doctor details |
+| `GET` | `/api/v1/doctors/{id}/slots?date=yyyy-MM-dd` | signed in | Free slots for a date |
+| `POST` `PUT` | `/api/v1/doctors[/{id}]` | Admin | Create (with login) / update doctors |
+| `GET` `PUT` | `/api/v1/schedule/availability` | Doctor | My weekly availability |
+| `GET` `POST` `DELETE` | `/api/v1/schedule/time-off[/{id}]` | Doctor | My time off |
+| `POST` | `/api/v1/appointments` | Patient | Book (201, **409** taken, 422 not a valid slot) |
+| `GET` | `/api/v1/appointments/mine?scope=Upcoming\|Past` | Patient | My appointments |
+| `POST` | `/api/v1/appointments/{id}/reschedule` | Patient | Move to another free slot with the same doctor |
+| `POST` | `/api/v1/appointments/{id}/cancel` | Patient, Admin | Cancel (patients: > 2 h before start) |
+| `GET` | `/api/v1/appointments/agenda?date=` | Doctor | My agenda for a day (audited: visit notes viewed) |
+| `PATCH` | `/api/v1/appointments/{id}/outcome` | Doctor | Completed / NoShow + visit notes |
+| `GET` | `/api/v1/appointments?from=&to=&doctorId=&status=&page=&pageSize=` | Admin | All appointments, filtered and paged |
+| `POST` | `/api/v1/waitlist` | Patient | Join the waitlist for a doctor and day |
+| `GET` | `/api/v1/waitlist/mine` | Patient | My waitlist entries |
+| `DELETE` | `/api/v1/waitlist/{id}` | Patient | Leave the waitlist |
+| `GET` | `/api/v1/notifications` | signed in | My notifications + unread count |
+| `POST` | `/api/v1/notifications/{id}/read`, `/read-all` | signed in | Mark read |
+| `GET` | `/api/v1/audit?action=&userId=&from=&to=&page=&pageSize=` | Admin | Audit log, newest first |
+| `GET` | `/api/v1/dashboard/stats?from=&to=` | Admin | Dashboard statistics (Dapper) |
+| `GET` | `/health/live`, `/health/ready` | anonymous | Liveness / readiness |
 
-**Error format** – every error is `application/problem+json`:
-
-| Status | When |
-|--------|------|
-| 400 | Request validation failed (`errors` dictionary from FluentValidation) |
-| 401 / 403 | Missing/invalid token, or wrong role |
-| 404 | Resource not found (also used for other patients' appointments, to avoid leaking their existence) |
-| 409 | Conflict: slot already booked, duplicate email/specialty |
-| 422 | Business rule violated: booking in the past, not a valid slot, cancelling inside the 2-hour window |
+Every error is `application/problem+json` with `traceId`: 400 validation (`errors` dictionary), 401/403, 404, 409 conflicts (slot taken, duplicates), 422 business rules (past booking, invalid slot, cancellation cut-off), 429 rate limited, 503 transient database failure (safe to retry).
 
 ## Running locally
 
-### Prerequisites
-
-- .NET SDK 9
-- SQL Server LocalDB (installed with Visual Studio) **or** Docker
-- Node.js 18.19+ / 20+ and npm
-
-### 1. Database and API
+**Prerequisites:** .NET SDK 9, SQL Server LocalDB (or any SQL Server), Node.js 18.19+ / 20+.
 
 ```bash
+# API – migrates and seeds demo data on first start in Development
 cd backend
-dotnet tool restore                                   # restores the local dotnet-ef tool
-dotnet ef database update --project src/ClinicHub.Api # optional: the API also migrates on startup in Development
-dotnet run --project src/ClinicHub.Api --launch-profile http
-```
+dotnet run --project src/ClinicHub.Api --launch-profile http     # http://localhost:5103/swagger
 
-- API: http://localhost:5103 – Swagger: http://localhost:5103/swagger – Health: http://localhost:5103/health
-- On first start in Development the database is migrated and **demo data is seeded** (specialties, 3 doctors with schedules, 5 patients and a few hundred appointments spread over the past four weeks and the next two, generated relative to today).
-- Default connection string: `Server=(localdb)\MSSQLLocalDB;Database=ClinicHubDb;Trusted_Connection=True;TrustServerCertificate=True`. Override with the `ConnectionStrings__ClinicHub` environment variable.
-
-### 2. Frontend
-
-```bash
+# Frontend
 cd frontend
 npm install
-npm start            # http://localhost:4203
+npm start                                                         # http://localhost:4203
 ```
 
-The API base URL is configured in `frontend/src/environments/environment.ts` (`http://localhost:5103/api`); CORS on the API allows `http://localhost:4203`.
-
-### 3. Tests
-
-```bash
-cd backend
-dotnet test
-```
-
-### Alternative: Docker Compose
-
-```bash
-docker compose up --build     # SQL Server 2022 + API on http://localhost:5103
-```
-
-Then run the frontend with `npm start` as above. The compose file uses throwaway dev credentials; it is meant for local demos only.
-
-### Optional: reporting SQL
-
-```bash
-sqlcmd -S "(localdb)\MSSQLLocalDB" -d ClinicHubDb -I -i database/reports.sql
-```
-
-## Demo accounts
-
-Seeded automatically in Development:
+Demo data is generated relative to today: 4 specialties (three staffed by one doctor each), 5 patients and a few hundred appointments over the past four weeks and the next two. Demo accounts (Development only; the login page has one-click buttons):
 
 | Role | Email | Password |
 |------|-------|----------|
 | Admin | `admin@clinichub.dev` | `Admin123!` |
-| Doctor (Cardiology) | `doctor1@clinichub.dev` | `Doctor123!` |
-| Doctor (Dermatology) | `doctor2@clinichub.dev` | `Doctor123!` |
-| Doctor (Pediatrics) | `doctor3@clinichub.dev` | `Doctor123!` |
+| Doctor (Cardiology / Dermatology / Pediatrics) | `doctor1@` / `doctor2@` / `doctor3@clinichub.dev` | `Doctor123!` |
 | Patient | `patient@clinichub.dev` | `Patient123!` |
 
-The login page has one-click buttons that fill in the patient, doctor and admin accounts.
+**Docker Compose** (needs about 2 GB of free RAM for SQL Server):
+
+```bash
+docker compose up --build        # app http://localhost:8080 · API http://localhost:5103/swagger
+```
+
+The compose file builds both images, waits for SQL Server and the API to report healthy, and uses demo-only defaults that can be overridden with `JWT_SIGNING_KEY` and `MSSQL_SA_PASSWORD`. To build the images alone: `docker build -f backend/Dockerfile -t clinichub-api .` and `docker build -t clinichub-web frontend`.
+
+**Database scripts** – `database/schema.sql` (idempotent, generated from the migrations) and `database/reports.sql` (view, TVF, stored procedure, window-function examples); run with `sqlcmd -I`. See [database/README.md](database/README.md).
+
+## Configuration
+
+| Setting | Default | Notes |
+|---------|---------|-------|
+| `ConnectionStrings:ClinicHub` | LocalDB `ClinicHubDb` | |
+| `Jwt:SigningKey` | *(empty)* | **Required**, ≥ 32 chars. Use user-secrets or `Jwt__SigningKey`. |
+| `Jwt:AccessTokenMinutes` / `Jwt:RefreshTokenDays` | `15` / `7` | |
+| `Clinic:TimeZoneId` / `Clinic:CancellationCutoffHours` | `Europe/London` / `2` | Validated at startup |
+| `Cors:AllowedOrigins` | `http://localhost:4203` | Not needed behind the nginx proxy |
+| `RateLimiting:AuthPermitLimit` / `AuthWindowSeconds` | `10` / `60` | Per client IP |
+| `ForwardedHeaders:KnownNetworks` | *(none)* | CIDRs of trusted reverse proxies |
+| `Outbox:Enabled` / `PollIntervalSeconds` / `BatchSize` / `MaxAttempts` | `true` / `5` / `20` / `5` | Plus `LeaseSeconds`, `RetryBaseDelaySeconds` |
+| `Reminders:Enabled` / `LeadHours` / `IntervalMinutes` | `true` / `24` / `5` | |
+| `Database:MigrateOnStartup` / `SeedDemoData` | `false` (`true` in Development) | |
+| `Logging:Json` | `false` in Development, `true` elsewhere | |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | *(unset)* | Enables the OTLP exporter |
 
 ## Project structure
 
 ```
 ClinicHub/
+├── .github/                       CI (build, tests, SQL Server service container, Docker), CodeQL, Dependabot
 ├── backend/
-│   ├── ClinicHub.sln
-│   ├── Dockerfile
-│   ├── .config/dotnet-tools.json         local dotnet-ef tool
+│   ├── Directory.Build.props      net9.0, nullable, analyzers (Recommended), warnings as errors
+│   ├── Directory.Packages.props   Central Package Management
+│   ├── Dockerfile                 multi-stage, non-root, readiness HEALTHCHECK
 │   ├── src/ClinicHub.Api/
-│   │   ├── Program.cs                    composition root
-│   │   ├── Common/                       Auth (JWT, password hashing, claims), Errors (exceptions,
-│   │   │                                 GlobalExceptionHandler), Validation filter, ClinicClock,
-│   │   │                                 handler registration, Swagger setup, health writer
-│   │   ├── Domain/                       entities and enums
-│   │   ├── Data/                         DbContext, configurations, migrations, seeder, Dapper connection factory
-│   │   └── Features/
-│   │       ├── Auth/                     Register, Login, GetCurrentUser, AuthEndpoints
-│   │       ├── Specialties/              CRUD
-│   │       ├── Doctors/                  List/Get/Create/Update, GetAvailableSlots
-│   │       ├── Scheduling/               SlotCalculator, SlotAvailabilityService, availability, time off
-│   │       ├── Appointments/             Book, Cancel, Mine, Agenda, RecordOutcome, List, AppointmentRules
-│   │       └── Dashboard/                GetDashboardStats (Dapper)
-│   └── tests/ClinicHub.Tests/            xUnit: slot calculation, rules, booking/cancel handlers, validators
-├── frontend/                             Angular 19 app (see frontend/README.md)
-├── database/
-│   ├── schema.sql                        idempotent script generated from EF migrations
-│   ├── reports.sql                       view, TVF, stored procedure, example analytical queries
-│   └── README.md
+│   │   ├── Program.cs             composition root and middleware pipeline
+│   │   ├── Common/                Auth, Auditing, Errors, Health, Http (versioning), Messaging (outbox),
+│   │   │                          Notifications, Observability, OpenApi, Persistence, Scheduling, Security, Time, Validation
+│   │   ├── Domain/                entities, domain events, Scheduling (SlotCalculator, BookingPolicy)
+│   │   ├── Data/                  DbContext, configurations, migrations, seeder, Dapper connection factory
+│   │   └── Features/              Appointments, Audit, Auth, Dashboard, Doctors, Notifications,
+│   │                              Reminders, Scheduling, Specialties, Waitlist
+│   └── tests/                     ClinicHub.Tests (unit), ClinicHub.ArchitectureTests, ClinicHub.IntegrationTests
+├── frontend/                      Angular 19 app, Karma specs, Playwright e2e, Dockerfile + nginx.conf
+├── database/                      schema.sql, reports.sql
+├── docs/adr/                      architecture decision records
 ├── docs/screenshots/
-├── docker-compose.yml
-├── .editorconfig
-└── LICENSE
+└── docker-compose.yml
 ```
 
-## Design decisions
+## What I'd do next for production
 
-### Vertical slices instead of layers
+Honest gaps, roughly in priority order:
 
-Instead of `Controllers/Services/Repositories`, code is grouped by feature. A change to "booking" touches `Features/Appointments/BookAppointment.cs` and maybe its endpoint line, not four projects. Handlers are plain classes injected into Minimal API endpoints – MediatR would add indirection without adding value at this size. EF Core's `DbContext` is used directly in handlers (it already is a unit of work + repository).
-
-### Slot calculation
-
-`SlotCalculator` (`Features/Scheduling/SlotCalculator.cs`) is a **pure static function** with no EF, HTTP or clock dependencies:
-
-```
-slots(date) = windows for date.DayOfWeek, split into back-to-back slots of SlotMinutes
-              (a trailing remainder shorter than one slot is dropped)
-            − everything, if date falls inside a time-off range
-            − slots overlapping any non-cancelled appointment  (start < bookedEnd && bookedStart < end)
-            − slots starting at or before "now"
-            → de-duplicated by start time, ordered
-```
-
-Overlap (not equality) is used when subtracting bookings, so an appointment created under an older slot length (e.g. 09:15–09:45 after switching from 15 to 30 minute slots) still blocks both affected slots. `SlotAvailabilityService` loads the inputs for one doctor/date with three small queries and calls the calculator. Because it is pure, it is covered by focused unit tests (window splitting, remainders, blocked ranges with inclusive edges, partial overlaps, adjacent bookings, "now" boundaries, overlapping windows, invalid slot lengths).
-
-### Double-booking prevention
-
-1. **Application check** – `BookAppointment` recomputes the free slots and only accepts a `StartTime` that is exactly one of them. If it is not, it distinguishes "already taken" (**409 Conflict**) from "not a slot at all" (**422**). It also rejects a patient holding two overlapping appointments.
-2. **Database guarantee** – two concurrent requests can both pass step 1. The filtered unique index `(DoctorId, StartTime) WHERE Status <> 'Cancelled'` lets only one insert win; the handler catches the SQL Server unique-violation (error 2601/2627 on that index) and translates it into the same **409**. Cancelled rows are excluded from the index, so a cancelled slot can be booked again.
-
-This was verified by firing 25 concurrent booking requests for the same slot against LocalDB: exactly one succeeded, the others received 409 – some from the application check and some from the index.
-
-The index guards identical start times; partially overlapping bookings (only possible if a doctor changes slot lengths) are prevented by the application check.
-
-### Date and time handling
-
-ClinicHub models a single clinic, so appointment times are **clinic-local wall-clock times**:
-
-- Stored as `datetime2` with `DateTimeKind.Unspecified` (`Appointments.StartTime/EndTime`); availability uses `time`, time off uses `date`. A 09:00 appointment is 09:00 regardless of DST changes – which is what patients and doctors mean.
-- The API sends and expects ISO strings **without an offset** (`2026-12-08T09:30:00`). The booking validator rejects values with `Z` or an offset to avoid silent conversions.
-- "Now" comes from `IClinicClock`, which converts `TimeProvider.GetUtcNow()` into the configured `Clinic:TimeZoneId` (default `Europe/London`). All rules (past slots, 2-hour cancellation cut-off, outcome recording) use this single clock, and tests replace it with a fake.
-- Audit columns (`CreatedAtUtc`, `CancelledAtUtc`) and token expiry are UTC.
-- The Angular app never converts these strings between time zones: dates are formatted as local `yyyy-MM-dd`, and times are displayed from the string as-is.
-
-A multi-region product would instead store UTC (or `datetimeoffset`) plus the clinic's time zone per location; that trade-off is intentionally out of scope here.
-
-### EF Core for writes, Dapper for reads
-
-Transactional use cases go through EF Core (change tracking, migrations, constraints). The admin dashboard is a set of aggregations – easier to read and tune as SQL – so `GetDashboardStats` uses Dapper with one `QueryMultiple` round trip returning the summary, per-day counts and busiest doctors.
-
-### Errors and validation
-
-Expected failures are thrown as small typed exceptions (`NotFoundException`, `ConflictException`, `BusinessRuleException`, …) and converted by `GlobalExceptionHandler` (`IExceptionHandler`) into `ProblemDetails`; unexpected exceptions become a generic 500 and are logged. Request validation runs in a generic `ValidationFilter<T>` endpoint filter before the handler. The Angular `errorMessage()` helper turns any of these into a readable message.
-
-### Frontend
-
-- Standalone components, `OnPush` everywhere, state in signals; server data via `rxResource`, so changing a selection (e.g. the date in the booking flow) automatically re-fetches and cancels the stale request.
-- Each role area (`/patient`, `/doctor`, `/admin`) is a lazily loaded route tree protected by a `canMatch` role guard; the shell shows navigation for the signed-in role only.
-- A functional HTTP interceptor adds the bearer token and signs the user out on 401.
-- Reactive forms with validation that mirrors the server (password policy, time window checks, overlapping windows are still re-validated by the API).
-- The dashboard chart is plain HTML/CSS (no chart library): stacked bars with a legend, hover tooltip and a table view toggle.
-
-## Testing
-
-`backend/tests/ClinicHub.Tests` – 34 xUnit tests (44 cases including theory rows):
-
-| Area | What is covered |
-|------|-----------------|
-| `SlotCalculatorTests` | slot splitting, trailing remainder, non-working days, blocked ranges (inclusive edges), booked and partially overlapping intervals, adjacent bookings, past/now boundary, merging windows, invalid slot length |
-| `AppointmentRulesTests` | 2-hour patient cut-off (boundary cases), non-scheduled cancellation, admin override, outcome rules |
-| `BookAppointmentTests` | happy path, double booking → conflict, cancelled slot reusable, off-grid / outside-hours times, past, blocked date, patient overlap, unknown doctor |
-| `CancelAppointmentTests` | own appointment, inside cut-off, someone else's appointment, admin override |
-| `SetMyAvailabilityValidatorTests` | overlapping windows, end before start, window shorter than a slot |
-
-Handler tests use the EF Core InMemory provider; the filtered unique index itself is a SQL Server feature and was verified against LocalDB (see *Double-booking prevention*).
-
-## Configuration and secrets
-
-| Setting | Default | Notes |
-|---------|---------|-------|
-| `ConnectionStrings:ClinicHub` | LocalDB | |
-| `Jwt:SigningKey` | *(empty)* | **Required.** `appsettings.Development.json` contains an obvious dev-only placeholder. The API refuses to start without a key of at least 32 characters. |
-| `Jwt:Issuer` / `Jwt:Audience` / `Jwt:ExpiryMinutes` | `ClinicHub` / `ClinicHub.Client` / `120` | |
-| `Clinic:TimeZoneId` | `Europe/London` | IANA or Windows id |
-| `Clinic:CancellationCutoffHours` | `2` | |
-| `Cors:AllowedOrigins` | `http://localhost:4203` | |
-| `Database:MigrateOnStartup` / `Database:SeedDemoData` | `false` (`true` in Development) | |
-
-For anything beyond local development, provide secrets through **user-secrets** or **environment variables** rather than appsettings files:
-
-```bash
-cd backend/src/ClinicHub.Api
-dotnet user-secrets set "Jwt:SigningKey" "<a long random value>"
-# or
-export Jwt__SigningKey="<a long random value>"
-export ConnectionStrings__ClinicHub="Server=...;Database=ClinicHubDb;..."
-```
-
-## Possible next steps
-
-- Refresh tokens and account lockout; email confirmation for registrations.
-- Notifications (email/SMS reminders) via a background job.
-- Rescheduling and waiting lists; per-location time zones.
-- Integration tests with Testcontainers for SQL Server; Angular component tests; CI pipeline.
+- **Real notification channels** – notifications are simulated (stored in-app and logged). An email/SMS sender behind `INotificationSender`, with templates, opt-outs and delivery status, is the obvious next step; the outbox already gives at-least-once delivery.
+- **Token storage** – move refresh tokens to an httpOnly, SameSite cookie through a backend-for-frontend (plus CSRF protection) instead of `localStorage`; add account lockout, email verification and password reset.
+- **Secrets and data protection** – signing keys and connection strings from a vault (Key Vault / Secrets Manager) with rotation; encryption at rest for visit notes; data retention and deletion policies for patient data.
+- **Operations** – parked outbox messages need an admin view and a replay action; dashboards and alerts on the business metrics (booking conflicts, outbox failures); log shipping. Relay the outbox to a broker if volume grows.
+- **Scale-out** – the rate limiter is in-memory per instance; a distributed limiter (or the gateway) would be needed behind a load balancer. The outbox and reminder jobs are already safe to run on several instances.
+- **Multi-site** – per-location time zones (see ADR 0003) and per-clinic configuration.
+- **Testing** – broaden Playwright coverage (doctor and admin journeys) and run it in CI against the compose stack; add load tests for the booking hot path.
+- **Deployment** – image publishing, environment promotion and database migrations as a separate deployment step rather than on startup.
 
 ## License
 
