@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ClinicHub.Api.Common.Auditing;
 using ClinicHub.Api.Common.Auth;
 using ClinicHub.Api.Common.Errors;
 using ClinicHub.Api.Common.Handlers;
@@ -12,6 +13,7 @@ using ClinicHub.Api.Common.Security;
 using ClinicHub.Api.Common.Time;
 using ClinicHub.Api.Data;
 using ClinicHub.Api.Features.Appointments;
+using ClinicHub.Api.Features.Audit;
 using ClinicHub.Api.Features.Auth;
 using ClinicHub.Api.Features.Dashboard;
 using ClinicHub.Api.Features.Doctors;
@@ -42,6 +44,8 @@ services.AddFeatureHandlers(typeof(Program).Assembly);
 services.AddScoped<SlotAvailabilityService>();
 services.AddScoped<DbSeeder>();
 services.AddScoped<SessionIssuer>();
+services.AddScoped<IAuditTrail, AuditTrail>();
+services.AddHttpContextAccessor();
 
 services.AddExceptionHandler<GlobalExceptionHandler>();
 services.AddClinicProblemDetails();
@@ -102,7 +106,8 @@ app.MapVersionedApi()
     .MapDoctorEndpoints()
     .MapScheduleEndpoints()
     .MapAppointmentEndpoints()
-    .MapDashboardEndpoints();
+    .MapDashboardEndpoints()
+    .MapAuditEndpoints();
 
 await InitializeDatabaseAsync(app);
 

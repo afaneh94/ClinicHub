@@ -1,9 +1,10 @@
+using ClinicHub.Api.Common.Auditing;
 using ClinicHub.Api.Common.Errors;
 using ClinicHub.Api.Common.Scheduling;
 using ClinicHub.Api.Domain;
 using ClinicHub.Api.Features.Appointments;
-using ClinicHub.Api.Features.Scheduling;
 using ClinicHub.Tests.TestSupport;
+using Microsoft.AspNetCore.Http;
 using static ClinicHub.Tests.TestSupport.TestData;
 
 namespace ClinicHub.Tests.Appointments;
@@ -16,7 +17,7 @@ public sealed class BookAppointmentTests : IDisposable
 
     public BookAppointmentTests()
     {
-        _handler = new BookAppointment.Handler(_data.Db, new SlotAvailabilityService(_data.Db, _clock), _clock, TestMetrics.Create());
+        _handler = new BookAppointment.Handler(_data.Db, new SlotAvailabilityService(_data.Db, _clock), _clock, new AuditTrail(_data.Db, _clock, new HttpContextAccessor()), TestMetrics.Create());
     }
 
     private Task<AppointmentDto> Book(int patientId, DateTime start, Doctor? doctor = null) =>
@@ -31,6 +32,16 @@ public sealed class BookAppointmentTests : IDisposable
         Assert.Equal(At(Monday, 10), result.EndTime);
         Assert.Equal("Dr. Test A", result.DoctorName);
         Assert.Single(_data.Db.Appointments);
+    }
+
+    [Fact]
+    public async Task Booking_writes_an_audit_entry_for_the_new_appointment()
+    {
+        var result = await Book(_data.Patient.Id, At(Monday, 11));
+
+        var entry = Assert.Single(_data.Db.AuditLog);
+        Assert.Equal(AuditActions.AppointmentBooked, entry.Action);
+        Assert.Equal(result.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), entry.EntityId);
     }
 
     [Fact]

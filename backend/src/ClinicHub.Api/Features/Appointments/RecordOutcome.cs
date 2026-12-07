@@ -1,3 +1,4 @@
+using ClinicHub.Api.Common.Auditing;
 using ClinicHub.Api.Common.Errors;
 using ClinicHub.Api.Common.Handlers;
 using ClinicHub.Api.Common.Time;
@@ -24,7 +25,7 @@ public static class RecordOutcome
         }
     }
 
-    public sealed class Handler(ClinicHubDbContext db, IClinicClock clock) : IHandler
+    public sealed class Handler(ClinicHubDbContext db, IClinicClock clock, IAuditTrail audit) : IHandler
     {
         public async Task<AppointmentDto> HandleAsync(int appointmentId, int doctorId, Request request, CancellationToken ct)
         {
@@ -35,6 +36,8 @@ public static class RecordOutcome
 
             appointment.Status = request.Status;
             appointment.VisitNotes = string.IsNullOrWhiteSpace(request.VisitNotes) ? appointment.VisitNotes : request.VisitNotes.Trim();
+            audit.Record(AuditActions.AppointmentOutcomeRecorded, nameof(Appointment), appointment.Id,
+                $"Outcome {request.Status}" + (string.IsNullOrWhiteSpace(request.VisitNotes) ? string.Empty : ", visit notes updated"));
             await db.SaveChangesAsync(ct);
 
             return await db.Appointments.AsNoTracking()

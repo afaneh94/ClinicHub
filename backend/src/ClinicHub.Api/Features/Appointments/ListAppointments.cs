@@ -1,4 +1,5 @@
 using ClinicHub.Api.Common.Handlers;
+using ClinicHub.Api.Common.Http;
 using ClinicHub.Api.Data;
 using ClinicHub.Api.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -45,7 +46,8 @@ public static class ListAppointments
                 .Select(AppointmentDto.Projection)
                 .ToListAsync(ct);
 
-            return new PagedResult<AppointmentDto>(items, page, pageSize, total);
+            // Data minimisation: the front desk manages bookings and has no need for clinical notes.
+            return new PagedResult<AppointmentDto>(items.Select(a => a with { VisitNotes = null }).ToList(), page, pageSize, total);
         }
     }
 }

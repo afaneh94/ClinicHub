@@ -1,4 +1,6 @@
+using ClinicHub.Api.Common.Auditing;
 using ClinicHub.Api.Common.Errors;
+using ClinicHub.Api.Common.Persistence;
 using ClinicHub.Api.Common.Handlers;
 using ClinicHub.Api.Common.Observability;
 using ClinicHub.Api.Common.Scheduling;
@@ -30,7 +32,12 @@ public static class BookAppointment
         }
     }
 
-    public sealed class Handler(ClinicHubDbContext db, SlotAvailabilityService slotService, IClinicClock clock, ClinicMetrics metrics) : IHandler
+    public sealed class Handler(
+        ClinicHubDbContext db,
+        SlotAvailabilityService slotService,
+        IClinicClock clock,
+        IAuditTrail audit,
+        ClinicMetrics metrics) : IHandler
     {
         public async Task<AppointmentDto> HandleAsync(int patientId, Request request, CancellationToken ct)
         {
@@ -96,7 +103,14 @@ public static class BookAppointment
 
             try
             {
-                await db.SaveChangesAsync(ct);
+                await db.InTransactionAsync(async token =>
+                {
+                    await db.SaveChangesAsync(token); // generates the appointment id referenced below
+                    audit.Record(AuditActions.AppointmentBooked, nameof(Appointment), appointment.Id,
+                        $"Doctor {appointment.DoctorId}, {appointment.StartTime:yyyy-MM-dd HH:mm}");
+                    await db.SaveChangesAsync(token);
+                    return appointment.Id;
+                }, ct);
             }
             catch (DbUpdateException ex) when (ex.IsUniqueConstraintViolation(AppointmentConfiguration.DoubleBookingIndexName))
             {

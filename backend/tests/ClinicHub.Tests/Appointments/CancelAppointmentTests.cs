@@ -1,8 +1,10 @@
+using ClinicHub.Api.Common.Auditing;
 using ClinicHub.Api.Common.Errors;
 using ClinicHub.Api.Common.Time;
 using ClinicHub.Api.Domain;
 using ClinicHub.Api.Features.Appointments;
 using ClinicHub.Tests.TestSupport;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using static ClinicHub.Tests.TestSupport.TestData;
 
@@ -17,7 +19,7 @@ public sealed class CancelAppointmentTests : IDisposable
     public CancelAppointmentTests()
     {
         var options = Options.Create(new ClinicOptions { CancellationCutoffHours = 2 });
-        _handler = new CancelAppointment.Handler(_data.Db, _clock, options, TestMetrics.Create());
+        _handler = new CancelAppointment.Handler(_data.Db, _clock, options, new AuditTrail(_data.Db, _clock, new HttpContextAccessor()), TestMetrics.Create());
     }
 
     [Fact]

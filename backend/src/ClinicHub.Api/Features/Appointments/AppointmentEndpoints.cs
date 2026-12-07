@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using ClinicHub.Api.Common.Auth;
+using ClinicHub.Api.Common.Http;
 using ClinicHub.Api.Common.Time;
 using ClinicHub.Api.Common.Validation;
 using ClinicHub.Api.Domain;

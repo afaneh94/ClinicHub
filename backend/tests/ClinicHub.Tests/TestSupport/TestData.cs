@@ -1,6 +1,7 @@
 using ClinicHub.Api.Data;
 using ClinicHub.Api.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace ClinicHub.Tests.TestSupport;
 
@@ -20,6 +21,9 @@ public sealed class TestData : IDisposable
     {
         var options = new DbContextOptionsBuilder<ClinicHubDbContext>()
             .UseInMemoryDatabase($"clinichub-tests-{Guid.NewGuid()}")
+            // Handlers wrap multi-step writes in transactions; the in-memory provider has none (the
+            // real transactional behaviour is covered by the SQL Server integration tests).
+            .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
             .Options;
         Db = new ClinicHubDbContext(options);
 

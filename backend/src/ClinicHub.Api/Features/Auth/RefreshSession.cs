@@ -1,3 +1,4 @@
+using ClinicHub.Api.Common.Auditing;
 using ClinicHub.Api.Common.Auth;
 using ClinicHub.Api.Common.Errors;
 using ClinicHub.Api.Common.Handlers;
@@ -25,6 +26,7 @@ public static class RefreshSession
         ClinicHubDbContext db,
         SessionIssuer sessions,
         IClinicClock clock,
+        IAuditTrail audit,
         ILogger<Handler> logger) : IHandler
     {
         private const string InvalidToken = "The refresh token is invalid or has expired. Please sign in again.";
@@ -93,10 +95,16 @@ public static class RefreshSession
             return response;
         }
 
-        private Task<int> RevokeFamilyAsync(RefreshToken token, string reason, CancellationToken ct)
+        private async Task RevokeFamilyAsync(RefreshToken token, string reason, CancellationToken ct)
         {
+            if (reason == RefreshTokenRevocation.ReuseDetected)
+            {
+                audit.Record(AuditActions.RefreshTokenReuseDetected, nameof(User), token.UserId, $"Token family {token.FamilyId} revoked");
+                await db.SaveChangesAsync(ct);
+            }
+
             var now = clock.UtcNow;
-            return db.RefreshTokens
+            await db.RefreshTokens
                 .Where(t => t.FamilyId == token.FamilyId && t.RevokedAtUtc == null)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(t => t.RevokedAtUtc, now)
