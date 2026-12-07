@@ -10,7 +10,7 @@ type SeriesKey = 'scheduled' | 'completed' | 'cancelled' | 'noShow';
  * Series colors are a fixed categorical order validated for colour-vision deficiency;
  * identity is never colour-alone: legend + tooltip + table view.
  */
-export const SERIES: ReadonlyArray<{ key: SeriesKey; label: string; color: string }> = [
+export const SERIES: readonly { key: SeriesKey; label: string; color: string }[] = [
   { key: 'scheduled', label: 'Scheduled', color: '#257de0' },
   { key: 'completed', label: 'Completed', color: '#f47230' },
   { key: 'cancelled', label: 'Cancelled', color: '#00b894' },

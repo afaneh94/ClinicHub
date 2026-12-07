@@ -112,8 +112,8 @@ export interface DashboardStats {
     patients: number;
     upcomingNext7Days: number;
   };
-  perDay: Array<{ day: LocalDateTime; total: number; scheduled: number; completed: number; cancelled: number; noShow: number }>;
-  busiestDoctors: Array<{
+  perDay: { day: LocalDateTime; total: number; scheduled: number; completed: number; cancelled: number; noShow: number }[];
+  busiestDoctors: {
     doctorId: number;
     doctorName: string;
     specialtyName: string;
@@ -121,7 +121,7 @@ export interface DashboardStats {
     completed: number;
     noShow: number;
     noShowRate: number;
-  }>;
+  }[];
 }
 
 /** RFC 7807 problem details as returned by the API. */

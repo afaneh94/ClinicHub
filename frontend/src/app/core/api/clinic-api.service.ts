@@ -72,8 +72,8 @@ export class ClinicApi {
   updateSpecialty(id: number, request: SpecialtyRequest): Observable<Specialty> {
     return this.http.put<Specialty>(`${this.base}/specialties/${id}`, request);
   }
-  deleteSpecialty(id: number): Observable<void> {
-    return this.http.delete<void>(`${this.base}/specialties/${id}`);
+  deleteSpecialty(id: number): Observable<unknown> {
+    return this.http.delete<null>(`${this.base}/specialties/${id}`);
   }
 
   // Doctors
@@ -97,8 +97,8 @@ export class ClinicApi {
   getMyAppointments(scope: 'Upcoming' | 'Past'): Observable<Appointment[]> {
     return this.http.get<Appointment[]>(`${this.base}/appointments/mine`, { params: { scope } });
   }
-  cancel(id: number): Observable<void> {
-    return this.http.post<void>(`${this.base}/appointments/${id}/cancel`, {});
+  cancel(id: number): Observable<unknown> {
+    return this.http.post<null>(`${this.base}/appointments/${id}/cancel`, {});
   }
   getAgenda(date: IsoDate): Observable<AgendaResponse> {
     return this.http.get<AgendaResponse>(`${this.base}/appointments/agenda`, { params: { date } });
@@ -127,8 +127,8 @@ export class ClinicApi {
       reason,
     });
   }
-  removeTimeOff(id: number): Observable<void> {
-    return this.http.delete<void>(`${this.base}/schedule/time-off/${id}`);
+  removeTimeOff(id: number): Observable<unknown> {
+    return this.http.delete<null>(`${this.base}/schedule/time-off/${id}`);
   }
 
   // Dashboard

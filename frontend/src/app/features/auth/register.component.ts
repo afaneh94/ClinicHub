@@ -110,7 +110,7 @@ export class RegisterComponent {
     }
     this.loading.set(true);
     this.error.set(null);
-    const { confirmPassword: _, phoneNumber, ...rest } = this.form.getRawValue();
+    const { confirmPassword: _confirm, phoneNumber, ...rest } = this.form.getRawValue();
     this.auth.register({ ...rest, phoneNumber: phoneNumber || null }).subscribe({
       next: () => this.router.navigateByUrl('/patient/book'),
       error: (err) => {

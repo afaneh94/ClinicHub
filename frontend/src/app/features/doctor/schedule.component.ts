@@ -129,7 +129,8 @@ export class ScheduleComponent {
       return;
     }
     const { startDate, endDate, reason } = this.timeOffForm.getRawValue();
-    this.api.addTimeOff(toIsoDate(startDate!), toIsoDate(endDate!), reason.trim() || null).subscribe({
+    if (!startDate || !endDate) return;
+    this.api.addTimeOff(toIsoDate(startDate), toIsoDate(endDate), reason.trim() || null).subscribe({
       next: (result) => {
         const warning = result.existingAppointments
           ? ` Note: ${result.existingAppointments} existing appointment(s) fall in this period.`
