@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    End-to-end API tests against a real SQL Server (filtered unique indexes, Dapper SQL, UPDLOCK/READPAST
+    claiming and transactions cannot be faked by the InMemory provider). Connection: TEST_SQL_CONNECTION,
+    defaulting to LocalDB. Each run creates and drops its own uniquely named database.
+  -->
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Respawn" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ClinicHub.Api\ClinicHub.Api.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
