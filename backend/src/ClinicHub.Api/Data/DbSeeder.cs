@@ -99,6 +99,14 @@ public sealed class DbSeeder(ClinicHubDbContext db, IPasswordService passwords, 
         var random = new Random(2026); // deterministic layout relative to "today"
         var patientBookings = patients.ToDictionary(p => p.Id, _ => new List<TimeSlot>());
         string[] reasons = ["Routine check-up", "Follow-up visit", "Consultation", "Test results review", "Annual review"];
+        string[] visitNotes =
+        [
+            "Blood pressure 128/82. Continue current plan, review in 3 months.",
+            "Symptoms improving. Advised rest and fluids; return if no better within a week.",
+            "Results within normal range. No follow-up needed.",
+            "Discussed lifestyle changes. Repeat bloods in 6 weeks.",
+            "Mild irritation noted. Topical treatment advised, follow-up in 2 weeks."
+        ];
 
         for (var date = today.AddDays(-28); date <= today.AddDays(14); date = date.AddDays(1))
         {
@@ -136,7 +144,7 @@ public sealed class DbSeeder(ClinicHubDbContext db, IPasswordService passwords, 
                         EndTime = slot.End,
                         Status = status,
                         Reason = reasons[random.Next(reasons.Length)],
-                        VisitNotes = status == AppointmentStatus.Completed ? "Demo note: patient seen, no concerns recorded." : null,
+                        VisitNotes = status == AppointmentStatus.Completed ? visitNotes[(slot.Start.DayOfYear + (slot.Start.Hour * 60 + slot.Start.Minute) / 20) % visitNotes.Length] : null,
                         CreatedAtUtc = nowUtc,
                         CancelledAtUtc = status == AppointmentStatus.Cancelled ? nowUtc : null
                     });
