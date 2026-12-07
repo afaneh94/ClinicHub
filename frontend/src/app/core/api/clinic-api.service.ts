@@ -5,16 +5,19 @@ import { environment } from '../../../environments/environment';
 import {
   AgendaResponse,
   Appointment,
+  AuditLogEntry,
   AppointmentStatus,
   AvailabilityWindow,
   DashboardStats,
   Doctor,
   IsoDate,
   LocalDateTime,
+  NotificationsResponse,
   PagedResult,
   SlotsResponse,
   Specialty,
   TimeOff,
+  WaitlistEntry,
 } from '../models/api.models';
 
 export interface SpecialtyRequest {
@@ -35,6 +38,12 @@ export interface UpdateDoctorRequest {
   specialtyId: number;
   bio: string | null;
   isActive: boolean;
+}
+
+export interface AuditQuery {
+  action?: string | null;
+  page: number;
+  pageSize: number;
 }
 
 export interface AppointmentQuery {
@@ -100,6 +109,9 @@ export class ClinicApi {
   cancel(id: number): Observable<unknown> {
     return this.http.post<null>(`${this.base}/appointments/${id}/cancel`, {});
   }
+  reschedule(id: number, startTime: LocalDateTime): Observable<Appointment> {
+    return this.http.post<Appointment>(`${this.base}/appointments/${id}/reschedule`, { startTime });
+  }
   getAgenda(date: IsoDate): Observable<AgendaResponse> {
     return this.http.get<AgendaResponse>(`${this.base}/appointments/agenda`, { params: { date } });
   }
@@ -129,6 +141,30 @@ export class ClinicApi {
   }
   removeTimeOff(id: number): Observable<unknown> {
     return this.http.delete<null>(`${this.base}/schedule/time-off/${id}`);
+  }
+
+  // Waitlist
+  joinWaitlist(doctorId: number, date: IsoDate): Observable<WaitlistEntry> {
+    return this.http.post<WaitlistEntry>(`${this.base}/waitlist`, { doctorId, date });
+  }
+  getMyWaitlist(): Observable<WaitlistEntry[]> {
+    return this.http.get<WaitlistEntry[]>(`${this.base}/waitlist/mine`);
+  }
+  leaveWaitlist(id: number): Observable<unknown> {
+    return this.http.delete<null>(`${this.base}/waitlist/${id}`);
+  }
+
+  // Notifications
+  getNotifications(): Observable<NotificationsResponse> {
+    return this.http.get<NotificationsResponse>(`${this.base}/notifications`);
+  }
+  markAllNotificationsRead(): Observable<unknown> {
+    return this.http.post<null>(`${this.base}/notifications/read-all`, {});
+  }
+
+  // Audit (admin)
+  getAuditLog(query: AuditQuery): Observable<PagedResult<AuditLogEntry>> {
+    return this.http.get<PagedResult<AuditLogEntry>>(`${this.base}/audit`, { params: toParams(query) });
   }
 
   // Dashboard

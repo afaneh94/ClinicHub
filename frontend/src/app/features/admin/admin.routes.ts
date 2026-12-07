@@ -22,4 +22,9 @@ export const ADMIN_ROUTES: Routes = [
     loadComponent: () => import('./specialties/specialties.component').then((m) => m.SpecialtiesComponent),
     title: 'Specialties · ClinicHub',
   },
+  {
+    path: 'audit',
+    loadComponent: () => import('./audit/audit-log.component').then((m) => m.AuditLogComponent),
+    title: 'Audit log · ClinicHub',
+  },
 ];

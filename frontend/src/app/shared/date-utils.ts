@@ -8,7 +8,7 @@ export function toIsoDate(date: Date): IsoDate {
 
 /** Parses "yyyy-MM-dd" into a local Date at midnight. */
 export function fromIsoDate(value: IsoDate): Date {
-  const [y, m, d] = value.split('-').map(Number);
+  const [y = 1970, m = 1, d = 1] = value.split('-').map(Number);
   return new Date(y, m - 1, d);
 }
 
@@ -26,4 +26,9 @@ export function addDays(date: Date, days: number): Date {
   const copy = new Date(date);
   copy.setDate(copy.getDate() + days);
   return copy;
+}
+
+/** API timestamps ending in "Utc" are UTC but serialized without a "Z"; parse them as UTC explicitly. */
+export function parseUtc(value: string): number {
+  return Date.parse(value.endsWith('Z') ? value : `${value}Z`);
 }

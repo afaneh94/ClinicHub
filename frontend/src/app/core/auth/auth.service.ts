@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { Observable, finalize, map, shareReplay, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthResponse, Role, User } from '../models/api.models';
+import { parseUtc } from '../../shared/date-utils';
 
 const STORAGE_KEY = 'clinichub.session';
 
@@ -20,11 +21,6 @@ export interface RegisterRequest {
   password: string;
   fullName: string;
   phoneNumber?: string | null;
-}
-
-/** API timestamps are UTC but serialized without a "Z"; parse them as UTC explicitly. */
-export function parseUtc(value: string): number {
-  return Date.parse(value.endsWith('Z') ? value : `${value}Z`);
 }
 
 /**

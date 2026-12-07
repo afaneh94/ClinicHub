@@ -133,3 +133,40 @@ export interface ProblemDetails {
   status?: number;
   errors?: Record<string, string[]>;
 }
+
+export type WaitlistStatus = 'Waiting' | 'Notified' | 'Removed';
+
+export interface WaitlistEntry {
+  id: number;
+  doctorId: number;
+  doctorName: string;
+  date: IsoDate;
+  status: WaitlistStatus;
+  createdAtUtc: string;
+}
+
+export interface AppNotification {
+  id: number;
+  title: string;
+  message: string;
+  createdAtUtc: string;
+  isRead: boolean;
+}
+
+export interface NotificationsResponse {
+  unreadCount: number;
+  items: AppNotification[];
+}
+
+export interface AuditLogEntry {
+  id: number;
+  occurredAtUtc: string;
+  userId: number | null;
+  userName: string | null;
+  userRole: string | null;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  details: string | null;
+  correlationId: string | null;
+}
