@@ -10,6 +10,7 @@
   </a>
   <span class="spacer"></span>
   @if (auth.user(); as user) {
+    <app-notifications-menu />
     <span class="user">
       <span class="name">{{ user.fullName }}</span>
       <span class="role">{{ user.role }}</span>

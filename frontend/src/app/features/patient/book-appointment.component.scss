@@ -52,3 +52,10 @@
   dt { color: var(--mat-sys-on-surface-variant); }
   dd { margin: 0; font-weight: 500; }
 }
+
+.waitlisted {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mat-sys-primary);
+}

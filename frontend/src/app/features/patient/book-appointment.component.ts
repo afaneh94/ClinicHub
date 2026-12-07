@@ -60,6 +60,14 @@ export class BookAppointmentComponent {
   protected readonly slot = signal<TimeSlot | null>(null);
   protected readonly booking = signal(false);
   protected readonly bookingError = signal<string | null>(null);
+  protected readonly joiningWaitlist = signal(false);
+  /** Doctor/day pairs (e.g. "3@2026-12-08") the patient joined the waitlist for in this session. */
+  private readonly waitlistedDays = signal<ReadonlySet<string>>(new Set());
+  protected readonly waitlisted = computed(() => {
+    const doctor = this.doctor();
+    const date = this.date();
+    return !!doctor && !!date && this.waitlistedDays().has(`${doctor.id}@${toIsoDate(date)}`);
+  });
 
   protected readonly reason = new FormControl('', { nonNullable: true, validators: [Validators.maxLength(500)] });
 
@@ -103,6 +111,26 @@ export class BookAppointmentComponent {
   selectSlot(slot: TimeSlot): void {
     this.slot.set(slot);
     this.bookingError.set(null);
+  }
+
+  joinWaitlist(): void {
+    const doctor = this.doctor();
+    const date = this.date();
+    if (!doctor || !date) return;
+
+    const isoDate = toIsoDate(date);
+    this.joiningWaitlist.set(true);
+    this.api.joinWaitlist(doctor.id, isoDate).subscribe({
+      next: () => {
+        this.waitlistedDays.update((days) => new Set(days).add(`${doctor.id}@${isoDate}`));
+        this.notifier.success("You're on the waitlist - we'll notify you if a slot opens up");
+        this.joiningWaitlist.set(false);
+      },
+      error: (err) => {
+        this.notifier.error(err);
+        this.joiningWaitlist.set(false);
+      },
+    });
   }
 
   confirm(): void {

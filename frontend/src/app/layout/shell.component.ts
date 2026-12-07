@@ -11,6 +11,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { map } from 'rxjs';
 import { AuthService } from '../core/auth/auth.service';
 import { Role } from '../core/models/api.models';
+import { NotificationsMenuComponent } from './notifications-menu.component';
 
 interface NavItem {
   label: string;
@@ -32,6 +33,7 @@ const NAVIGATION: Record<Role, NavItem[]> = {
     { label: 'Appointments', icon: 'event', link: '/admin/appointments' },
     { label: 'Doctors', icon: 'medical_services', link: '/admin/doctors' },
     { label: 'Specialties', icon: 'category', link: '/admin/specialties' },
+    { label: 'Audit log', icon: 'policy', link: '/admin/audit' },
   ],
 };
 
@@ -47,6 +49,7 @@ const NAVIGATION: Record<Role, NavItem[]> = {
     MatIconModule,
     MatButtonModule,
     MatTooltipModule,
+    NotificationsMenuComponent,
   ],
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.scss',

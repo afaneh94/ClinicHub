@@ -65,7 +65,14 @@
             } @else if ((slots.value()?.slots ?? []).length === 0) {
               <div class="empty-state">
                 <mat-icon>event_busy</mat-icon>
-                <p>No free slots on {{ date() | date: 'fullDate' }}. Try another day.</p>
+                <p>No free slots on {{ date() | date: 'fullDate' }}. Try another day, or join the waitlist.</p>
+                @if (waitlisted()) {
+                  <p class="waitlisted"><mat-icon>check_circle</mat-icon> You are on the waitlist for this day.</p>
+                } @else {
+                  <button mat-stroked-button type="button" (click)="joinWaitlist()" [disabled]="joiningWaitlist()">
+                    <mat-icon>notification_add</mat-icon> Notify me if a slot opens up
+                  </button>
+                }
               </div>
             } @else {
               <h3>{{ date() | date: 'fullDate' }}</h3>

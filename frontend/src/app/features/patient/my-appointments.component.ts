@@ -12,7 +12,8 @@ import { RouterLink } from '@angular/router';
 import { filter, switchMap } from 'rxjs';
 import { ClinicApi } from '../../core/api/clinic-api.service';
 import { Notifier } from '../../core/http/notifier.service';
-import { Appointment } from '../../core/models/api.models';
+import { Appointment, WaitlistEntry } from '../../core/models/api.models';
+import { RescheduleDialogComponent } from './reschedule-dialog.component';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog.component';
 import { timeOf } from '../../shared/date-utils';
 import { StatusChipComponent } from '../../shared/status-chip.component';
@@ -68,7 +69,8 @@ import { StatusChipComponent } from '../../shared/status-chip.component';
             </div>
             <app-status-chip [status]="a.status" />
             @if (scope() === 'Upcoming' && a.status === 'Scheduled') {
-              <span [matTooltip]="a.canCancel ? '' : 'Less than 2 hours before start - please call the clinic'">
+              <span class="actions" [matTooltip]="a.canCancel ? '' : 'Less than 2 hours before start - please call the clinic'">
+                <button mat-stroked-button [disabled]="!a.canCancel || cancellingId() === a.id" (click)="reschedule(a)">Reschedule</button>
                 <button mat-stroked-button [disabled]="!a.canCancel || cancellingId() === a.id" (click)="cancel(a)">Cancel</button>
               </span>
             }
@@ -82,6 +84,26 @@ import { StatusChipComponent } from '../../shared/status-chip.component';
           }
         }
       </div>
+
+      @if ((waitlist.value() ?? []).length > 0) {
+        <h2 class="section-title">My waitlist</h2>
+        <p class="muted">We notify the first patient in line as soon as a slot on that day is released.</p>
+        <div class="list">
+          @for (w of waitlist.value() ?? []; track w.id) {
+            <mat-card appearance="outlined" class="item">
+              <mat-icon>{{ w.status === 'Notified' ? 'notifications_active' : 'hourglass_top' }}</mat-icon>
+              <div class="details">
+                <div class="title">{{ w.doctorName }}</div>
+                <div class="muted">{{ w.date | date: 'EEEE d MMMM y' }} · {{ w.status === 'Notified' ? 'A slot opened up - book it soon' : 'Waiting' }}</div>
+              </div>
+              @if (w.status === 'Notified') {
+                <a mat-flat-button routerLink="/patient/book">Book now</a>
+              }
+              <button mat-button (click)="leaveWaitlist(w)">Leave</button>
+            </mat-card>
+          }
+        </div>
+      }
     </div>
   `,
   styles: `
@@ -95,6 +117,8 @@ import { StatusChipComponent } from '../../shared/status-chip.component';
     .details { flex: 1; min-width: 200px; }
     .title { font-weight: 500; }
     .small { font-size: 13px; margin-top: 2px; }
+    .actions { display: inline-flex; gap: 8px; }
+    .section-title { font: var(--mat-sys-title-large); margin: 32px 0 4px; }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -111,6 +135,26 @@ export class MyAppointmentsComponent {
     request: () => this.scope(),
     loader: ({ request: scope }) => this.api.getMyAppointments(scope),
   });
+
+  protected readonly waitlist = rxResource({ loader: () => this.api.getMyWaitlist() });
+
+  reschedule(appointment: Appointment): void {
+    this.dialog
+      .open<RescheduleDialogComponent, Appointment, Appointment>(RescheduleDialogComponent, { data: appointment, autoFocus: false })
+      .afterClosed()
+      .pipe(filter(Boolean))
+      .subscribe(() => {
+        this.notifier.success('Appointment rescheduled');
+        this.appointments.reload();
+      });
+  }
+
+  leaveWaitlist(entry: WaitlistEntry): void {
+    this.api.leaveWaitlist(entry.id).subscribe({
+      next: () => this.waitlist.reload(),
+      error: (err) => this.notifier.error(err),
+    });
+  }
 
   cancel(appointment: Appointment): void {
     this.dialog
