@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
-namespace ClinicHub.Api.Common;
+namespace ClinicHub.Api.Common.Health;
 
 /// <summary>Writes a compact JSON health report: overall status plus each check.</summary>
 public static class HealthResponseWriter

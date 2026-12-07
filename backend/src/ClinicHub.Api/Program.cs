@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using ClinicHub.Api.Common;
+using ClinicHub.Api.Common.Health;
 using ClinicHub.Api.Common.Auth;
 using ClinicHub.Api.Common.Errors;
 using ClinicHub.Api.Common.Handlers;
@@ -19,7 +19,6 @@ using ClinicHub.Api.Features.Scheduling;
 using ClinicHub.Api.Features.Specialties;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
@@ -93,7 +92,7 @@ services.AddCors(options => options.AddPolicy(CorsPolicy, policy =>
         .AllowAnyHeader()
         .AllowAnyMethod()));
 
-services.AddHealthChecks().AddDbContextCheck<ClinicHubDbContext>("database");
+services.AddClinicHealthChecks();
 services.AddClinicApiVersioningAndSwagger();
 
 var app = builder.Build();
@@ -113,8 +112,7 @@ app.UseCors(CorsPolicy);
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = HealthResponseWriter.WriteAsync })
-    .WithTags("Health");
+app.MapClinicHealthChecks();
 
 app.MapVersionedApi()
     .MapAuthEndpoints()
