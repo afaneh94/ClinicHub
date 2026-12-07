@@ -1,5 +1,6 @@
 using ClinicHub.Api.Common.Auditing;
 using ClinicHub.Api.Common.Errors;
+using ClinicHub.Api.Common.Messaging;
 using ClinicHub.Api.Common.Scheduling;
 using ClinicHub.Api.Domain;
 using ClinicHub.Api.Features.Appointments;
@@ -17,7 +18,7 @@ public sealed class BookAppointmentTests : IDisposable
 
     public BookAppointmentTests()
     {
-        _handler = new BookAppointment.Handler(_data.Db, new SlotAvailabilityService(_data.Db, _clock), _clock, new AuditTrail(_data.Db, _clock, new HttpContextAccessor()), TestMetrics.Create());
+        _handler = new BookAppointment.Handler(_data.Db, new SlotAvailabilityService(_data.Db, _clock), _clock, new AuditTrail(_data.Db, _clock, new HttpContextAccessor()), new Outbox(_data.Db, _clock, new HttpContextAccessor()), TestMetrics.Create());
     }
 
     private Task<AppointmentDto> Book(int patientId, DateTime start, Doctor? doctor = null) =>
@@ -35,13 +36,17 @@ public sealed class BookAppointmentTests : IDisposable
     }
 
     [Fact]
-    public async Task Booking_writes_an_audit_entry_for_the_new_appointment()
+    public async Task Booking_writes_an_audit_entry_and_an_outbox_event_for_the_new_appointment()
     {
         var result = await Book(_data.Patient.Id, At(Monday, 11));
 
         var entry = Assert.Single(_data.Db.AuditLog);
         Assert.Equal(AuditActions.AppointmentBooked, entry.Action);
         Assert.Equal(result.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), entry.EntityId);
+
+        var message = Assert.Single(_data.Db.OutboxMessages);
+        Assert.Equal(nameof(Api.Domain.Events.AppointmentBooked), message.Type);
+        Assert.Contains($"\"appointmentId\":{result.Id}", message.Payload, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -1,0 +1,56 @@
+using System.Globalization;
+using ClinicHub.Api.Common.Messaging;
+using ClinicHub.Api.Common.Notifications;
+using ClinicHub.Api.Data;
+using ClinicHub.Api.Domain.Events;
+using Microsoft.EntityFrameworkCore;
+
+namespace ClinicHub.Api.Features.Notifications;
+
+internal sealed record AppointmentInfo(int Id, int PatientId, string DoctorName, DateTime StartTime, Domain.AppointmentStatus Status)
+{
+    public string When => StartTime.ToString("ddd d MMM yyyy 'at' HH:mm", CultureInfo.InvariantCulture);
+}
+
+internal static class AppointmentLookup
+{
+    public static Task<AppointmentInfo?> FindAsync(this ClinicHubDbContext db, int appointmentId, CancellationToken ct) =>
+        db.Appointments.AsNoTracking()
+            .Where(a => a.Id == appointmentId)
+            .Select(a => new AppointmentInfo(a.Id, a.PatientId, a.Doctor.User.FullName, a.StartTime, a.Status))
+            .FirstOrDefaultAsync(ct);
+}
+
+public sealed class AppointmentBookedHandler(ClinicHubDbContext db, INotificationSender sender)
+    : OutboxMessageHandler<AppointmentBooked>
+{
+    protected override async Task HandleAsync(OutboxEnvelope envelope, AppointmentBooked domainEvent, CancellationToken ct)
+    {
+        var appointment = await db.FindAsync(domainEvent.AppointmentId, ct);
+        if (appointment is null)
+        {
+            return;
+        }
+
+        await sender.SendAsync(envelope, appointment.PatientId, "booking_confirmation", "Appointment confirmed",
+            $"Your appointment with {appointment.DoctorName} on {appointment.When} is confirmed.", ct);
+    }
+}
+
+public sealed class AppointmentCancelledHandler(ClinicHubDbContext db, INotificationSender sender)
+    : OutboxMessageHandler<AppointmentCancelled>
+{
+    protected override async Task HandleAsync(OutboxEnvelope envelope, AppointmentCancelled domainEvent, CancellationToken ct)
+    {
+        var appointment = await db.FindAsync(domainEvent.AppointmentId, ct);
+        if (appointment is null)
+        {
+            return;
+        }
+
+        var message = domainEvent.CancelledByAdmin
+            ? $"The clinic had to cancel your appointment with {appointment.DoctorName} on {appointment.When}. Please book a new time."
+            : $"Your appointment with {appointment.DoctorName} on {appointment.When} has been cancelled.";
+        await sender.SendAsync(envelope, appointment.PatientId, "cancellation", "Appointment cancelled", message, ct);
+    }
+}

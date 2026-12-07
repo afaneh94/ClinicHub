@@ -2,12 +2,14 @@ using ClinicHub.Api.Common.Auditing;
 using ClinicHub.Api.Common.Errors;
 using ClinicHub.Api.Common.Persistence;
 using ClinicHub.Api.Common.Handlers;
+using ClinicHub.Api.Common.Messaging;
 using ClinicHub.Api.Common.Observability;
 using ClinicHub.Api.Common.Scheduling;
 using ClinicHub.Api.Common.Time;
 using ClinicHub.Api.Data;
 using ClinicHub.Api.Data.Configurations;
 using ClinicHub.Api.Domain;
+using ClinicHub.Api.Domain.Events;
 using ClinicHub.Api.Domain.Scheduling;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
@@ -37,6 +39,7 @@ public static class BookAppointment
         SlotAvailabilityService slotService,
         IClinicClock clock,
         IAuditTrail audit,
+        IOutbox outbox,
         ClinicMetrics metrics) : IHandler
     {
         public async Task<AppointmentDto> HandleAsync(int patientId, Request request, CancellationToken ct)
@@ -108,6 +111,7 @@ public static class BookAppointment
                     await db.SaveChangesAsync(token); // generates the appointment id referenced below
                     audit.Record(AuditActions.AppointmentBooked, nameof(Appointment), appointment.Id,
                         $"Doctor {appointment.DoctorId}, {appointment.StartTime:yyyy-MM-dd HH:mm}");
+                    outbox.Enqueue(new AppointmentBooked(appointment.Id));
                     await db.SaveChangesAsync(token);
                     return appointment.Id;
                 }, ct);

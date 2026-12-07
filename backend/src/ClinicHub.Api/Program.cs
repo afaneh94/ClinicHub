@@ -6,6 +6,8 @@ using ClinicHub.Api.Common.Errors;
 using ClinicHub.Api.Common.Handlers;
 using ClinicHub.Api.Common.Health;
 using ClinicHub.Api.Common.Http;
+using ClinicHub.Api.Common.Messaging;
+using ClinicHub.Api.Common.Notifications;
 using ClinicHub.Api.Common.Observability;
 using ClinicHub.Api.Common.OpenApi;
 using ClinicHub.Api.Common.Scheduling;
@@ -17,6 +19,7 @@ using ClinicHub.Api.Features.Audit;
 using ClinicHub.Api.Features.Auth;
 using ClinicHub.Api.Features.Dashboard;
 using ClinicHub.Api.Features.Doctors;
+using ClinicHub.Api.Features.Notifications;
 using ClinicHub.Api.Features.Scheduling;
 using ClinicHub.Api.Features.Specialties;
 using FluentValidation;
@@ -46,6 +49,8 @@ services.AddScoped<DbSeeder>();
 services.AddScoped<SessionIssuer>();
 services.AddScoped<IAuditTrail, AuditTrail>();
 services.AddHttpContextAccessor();
+services.AddClinicOutbox(configuration, typeof(Program).Assembly);
+services.AddScoped<INotificationSender, SimulatedNotificationSender>();
 
 services.AddExceptionHandler<GlobalExceptionHandler>();
 services.AddClinicProblemDetails();
@@ -107,7 +112,8 @@ app.MapVersionedApi()
     .MapScheduleEndpoints()
     .MapAppointmentEndpoints()
     .MapDashboardEndpoints()
-    .MapAuditEndpoints();
+    .MapAuditEndpoints()
+    .MapNotificationEndpoints();
 
 await InitializeDatabaseAsync(app);
 
