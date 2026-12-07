@@ -29,7 +29,7 @@ public static class Register
     public sealed class Handler(
         ClinicHubDbContext db,
         IPasswordService passwords,
-        ITokenService tokens,
+        SessionIssuer sessions,
         IClinicClock clock) : IHandler
     {
         public async Task<AuthResponse> HandleAsync(Request request, CancellationToken ct)
@@ -51,11 +51,11 @@ public static class Register
             user.PasswordHash = passwords.Hash(user, request.Password);
 
             db.Users.Add(user);
-            await db.SaveChangesAsync(ct);
+            await db.SaveChangesAsync(ct); // the access token needs the generated user id
 
-            var token = tokens.CreateToken(user, doctorId: null);
-            return new AuthResponse(token.AccessToken, token.ExpiresAtUtc,
-                new UserDto(user.Id, user.Email, user.FullName, user.Role.ToString(), null));
+            var session = sessions.Issue(user, doctorId: null, familyId: Guid.NewGuid());
+            await db.SaveChangesAsync(ct);
+            return session;
         }
     }
 }

@@ -20,7 +20,7 @@ public static class Login
         }
     }
 
-    public sealed class Handler(ClinicHubDbContext db, IPasswordService passwords, ITokenService tokens) : IHandler
+    public sealed class Handler(ClinicHubDbContext db, IPasswordService passwords, SessionIssuer sessions) : IHandler
     {
         public async Task<AuthResponse> HandleAsync(Request request, CancellationToken ct)
         {
@@ -40,10 +40,9 @@ public static class Login
                 throw new ForbiddenException("This doctor account is deactivated.");
             }
 
-            var doctorId = user.DoctorProfile?.Id;
-            var token = tokens.CreateToken(user, doctorId);
-            return new AuthResponse(token.AccessToken, token.ExpiresAtUtc,
-                new UserDto(user.Id, user.Email, user.FullName, user.Role.ToString(), doctorId));
+            var session = sessions.Issue(user, user.DoctorProfile?.Id, familyId: Guid.NewGuid());
+            await db.SaveChangesAsync(ct);
+            return session;
         }
     }
 }

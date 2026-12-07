@@ -41,6 +41,7 @@ services.AddValidatorsFromAssemblyContaining<Program>();
 services.AddFeatureHandlers(typeof(Program).Assembly);
 services.AddScoped<SlotAvailabilityService>();
 services.AddScoped<DbSeeder>();
+services.AddScoped<SessionIssuer>();
 
 services.AddExceptionHandler<GlobalExceptionHandler>();
 services.AddClinicProblemDetails();

@@ -33,6 +33,27 @@ public static class AuthEndpoints
             .WithSummary("Log in and receive an access token")
             .AllowAnonymous();
 
+        group.MapPost("/refresh", async (RefreshTokenRequest request, RefreshSession.Handler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.HandleAsync(request, ct)))
+            .WithValidation<RefreshTokenRequest>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .RequireRateLimiting(RateLimitingSetup.AuthPolicy)
+            .WithName("RefreshSession")
+            .WithSummary("Exchange a refresh token for a new token pair (rotation)")
+            .WithDescription("Refresh tokens are single-use. Re-using one revokes every token of that sign-in session.")
+            .AllowAnonymous();
+
+        group.MapPost("/logout", async (RefreshTokenRequest request, Logout.Handler handler, CancellationToken ct) =>
+            {
+                await handler.HandleAsync(request, ct);
+                return TypedResults.NoContent();
+            })
+            .WithValidation<RefreshTokenRequest>()
+            .WithName("Logout")
+            .WithSummary("Sign out: revoke the refresh token session")
+            .AllowAnonymous();
+
         group.MapGet("/me", (ClaimsPrincipal user, GetCurrentUser.Handler handler, CancellationToken ct) =>
                 handler.HandleAsync(user.GetUserId(), ct))
             .Produces<UserDto>()

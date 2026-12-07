@@ -11,6 +11,7 @@ public class ClinicHubDbContext(DbContextOptions<ClinicHubDbContext> options) : 
     public DbSet<DoctorAvailability> DoctorAvailability => Set<DoctorAvailability>();
     public DbSet<DoctorTimeOff> DoctorTimeOff => Set<DoctorTimeOff>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
